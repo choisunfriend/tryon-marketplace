@@ -5,7 +5,8 @@ import { withLang } from "@/i18n/api"
 import { bi } from "@/i18n/l"
 
 // (2026-11-01) 입점사 수정 — 플랫폼 운영자 전용
-//   PATCH { name?, status?, commission_rate? }   status: pending | active | suspended
+//   PATCH { name?, status?, commission_rate?, is_demo? }   status: pending | active | suspended
+//   is_demo: true = 샘플 입점사(상품 페이지에 「샘플 상품 · 구매 불가」)
 //   suspended 로 바꾸면 그 입점사 계정의 다음 요청부터 바로 막힘(admin-guard)
 
 type Ctx = { params: Promise<{ id: string }> }
@@ -21,7 +22,7 @@ async function handlePATCH(request: Request, ctx: Ctx) {
   } catch {
     return fail(bi("JSON 형식이 아닙니다", "Not valid JSON"))
   }
-  const input: { name?: string; status?: StoreStatus; commission_rate?: number } = {}
+  const input: { name?: string; status?: StoreStatus; commission_rate?: number; is_demo?: boolean } = {}
   if ("name" in body) {
     const n = String(body.name ?? "").trim()
     if (!n || n.length > 80) return fail(bi("이름은 1~80자", "Name must be 1–80 characters"))
@@ -35,6 +36,10 @@ async function handlePATCH(request: Request, ctx: Ctx) {
     const r = Number(body.commission_rate)
     if (!Number.isFinite(r) || r < 0 || r > 1) return fail(bi("수수료는 0~1 (예: 0.1 = 10%)", "Commission must be 0–1 (e.g. 0.1 = 10%)"))
     input.commission_rate = r
+  }
+  if ("is_demo" in body) {
+    if (typeof body.is_demo !== "boolean") return fail(bi("is_demo 는 true/false", "is_demo must be true or false"))
+    input.is_demo = body.is_demo
   }
   try {
     const store = await updateStore(g.db, id, input)
