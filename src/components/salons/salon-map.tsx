@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { SalonBooking } from "@/components/salons/salon-booking"
+import { PartnerCta } from "@/components/partner/partner-links"
 import { listenForAppHello, parentAppOrigin, postToApp } from "@/lib/app-bridge"
 import { distanceKm, formatMinor, geocode, MAP_STYLE_URL } from "@/lib/map"
 import { browserMapView, localizeMapLabels } from "@/lib/browser-locale"
@@ -36,6 +37,7 @@ interface SalonPin {
   cover_url: string | null
   store_name: string
   style_count: number
+  is_demo?: number // (2026-11-30) 1 = 예시 미용실 — 예약 대신 입점 안내
 }
 
 interface Style {
@@ -477,9 +479,9 @@ export function SalonMap() {
     else toast.error(L("Today's Stylepeek 앱 안에서만 입어 볼 수 있어요", "You can only try it on inside the Today's Stylepeek app"))
   }
 
-  type NearItem = { kind: "salon" | "shop"; id: string; name: string; sub: string; count: number; km: number }
+  type NearItem = { kind: "salon" | "shop"; id: string; name: string; sub: string; count: number; km: number; demo?: boolean }
   const nearby: NearItem[] = [
-    ...(kind !== "shop" ? salons.map((s) => ({ kind: "salon" as const, id: s.id, name: s.name, sub: s.address ?? s.store_name, count: s.style_count, km: distanceKm(center, s) })) : []),
+    ...(kind !== "shop" ? salons.map((s) => ({ kind: "salon" as const, id: s.id, name: s.name, sub: s.address ?? s.store_name, count: s.style_count, km: distanceKm(center, s), demo: !!s.is_demo })) : []),
     ...(kind !== "salon" ? shops.map((s) => ({ kind: "shop" as const, id: s.id, name: s.name, sub: s.address ?? s.store_name, count: s.product_count, km: distanceKm(center, s) })) : []),
   ]
     .sort((a, b) => a.km - b.km)
@@ -611,13 +613,21 @@ export function SalonMap() {
           <div className="p-4">
             <div className="mb-3 flex items-start justify-between gap-2">
               <div>
-                <h2 className="text-lg font-semibold">{selected.salon.name}</h2>
+                <h2 className="text-lg font-semibold">
+                  {selected.salon.name}
+                  {!!selected.salon.is_demo && <Badge variant="secondary" className="ml-2 align-middle text-[10px]">{L("예시", "Demo")}</Badge>}
+                </h2>
                 <p className="text-xs text-muted-foreground">{selected.salon.store_name}</p>
               </div>
               <Button size="icon" variant="ghost" onClick={() => setSelected(null)} aria-label={L("닫기", "Close")}>
                 <X className="h-4 w-4" />
               </Button>
             </div>
+            {!!selected.salon.is_demo && (
+              <p className="mb-3 rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
+                {L("제휴 미용실을 모집하고 있어요. 이 미용실은 예약 흐름과 3D 스타일 입어 보기를 보여 주는 예시예요 — 실제 예약은 되지 않아요.", "We're onboarding partner salons. This is a demo salon showing how booking and 3D try-on work — it can't actually be booked.")}
+              </p>
+            )}
             {selected.salon.cover_url && (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={selected.salon.cover_url} alt="" className="mb-3 aspect-video w-full rounded-md object-cover" />
@@ -634,7 +644,7 @@ export function SalonMap() {
               )}
             </ul>
             {selected.salon.description && <p className="mb-3 whitespace-pre-line text-sm">{selected.salon.description}</p>}
-            {selected.salon.booking_url && (
+            {!selected.salon.is_demo && selected.salon.booking_url && (
               <a
                 href={selected.salon.booking_url}
                 target="_blank"
@@ -645,7 +655,11 @@ export function SalonMap() {
               </a>
             )}
 
-            <SalonBooking salonId={selected.salon.id} salonName={selected.salon.name} styles={selected.styles} />
+            {selected.salon.is_demo ? (
+              <PartnerCta kind="salon" className="mb-4" />
+            ) : (
+              <SalonBooking salonId={selected.salon.id} salonName={selected.salon.name} styles={selected.styles} />
+            )}
 
             <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold">
               <Scissors className="h-4 w-4" /> {L("헤어스타일", "Hairstyles")} {selected.styles.length}
@@ -669,6 +683,7 @@ export function SalonMap() {
                     <p className="text-xs text-muted-foreground">
                       <Badge variant="outline" className="mr-1 px-1 py-0 text-[10px]">{L(GENDER_LABEL[st.gender].ko, GENDER_LABEL[st.gender].en)}</Badge>
                       {formatMinor(st.price_minor, st.currency) ?? L("가격 문의", "Price on request")}
+                      {selected.salon.is_demo ? L(" (예시)", " (example)") : ""}
                       {st.duration_min ? L(` · ${st.duration_min}분`, ` · ${st.duration_min} min`) : ""}
                     </p>
                   </div>
@@ -695,6 +710,11 @@ export function SalonMap() {
               {L("지도를 움직이면 그 지역 매장이 나와요", "Move the map to see places in that area")}
               {truncated ? L(" · 너무 많아 일부만 보여요, 확대해 보세요", " · too many to show them all — zoom in") : ""}
             </p>
+            {nearby.some((s) => s.demo) && (
+              <p className="mb-3 rounded-md border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900">
+                {L("제휴 미용실 모집 중이에요. 「예시」 표시가 있는 곳은 사용법을 보여 주는 예시 매장이에요.", "We're onboarding partner salons. Places marked “Demo” are examples showing how it works.")}
+              </p>
+            )}
             {!nearby.length && <p className="text-sm text-muted-foreground">{L("이 지역엔 아직 등록된 매장이 없어요.", "Nothing registered in this area yet.")}</p>}
             <ul className="divide-y">
               {nearby.map((s) => (
@@ -706,7 +726,10 @@ export function SalonMap() {
                       <Scissors className="h-4 w-4 shrink-0 text-muted-foreground" />
                     )}
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium">{s.name}</span>
+                      <span className="block truncate text-sm font-medium">
+                        {s.name}
+                        {s.demo && <Badge variant="secondary" className="ml-1.5 px-1 py-0 align-middle text-[10px]">{L("예시", "Demo")}</Badge>}
+                      </span>
                       <span className="block truncate text-xs text-muted-foreground">{s.sub}</span>
                     </span>
                     <span className="shrink-0 text-right text-xs text-muted-foreground">
@@ -718,6 +741,8 @@ export function SalonMap() {
                 </li>
               ))}
             </ul>
+            {/* (2026-11-30) 입점 안내 — 지도에서 바로 입점 신청·판매자 로그인 */}
+            <PartnerCta kind={kind} className="mt-4" />
           </div>
         )}
       </aside>

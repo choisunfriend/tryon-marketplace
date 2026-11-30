@@ -2,6 +2,7 @@ import Link from "next/link"
 import { Separator } from "@/components/ui/separator"
 import { siteConfig } from "@/lib/config"
 import { useL } from "@/i18n/use-l"
+import { PartnerLink, SELLER_APPLY_PATH, SELLER_LOGIN_PATH } from "@/components/partner/partner-links"
 
 function IconTwitter({ className }: { className?: string }) {
   return (
@@ -69,7 +70,7 @@ export function Footer() {
   return (
     <footer className="border-t bg-white">
       <div className="mx-auto max-w-[1440px] px-4 py-12 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-2 gap-8 md:grid-cols-5">
+        <div className="grid grid-cols-2 gap-8 md:grid-cols-6">
           {/* Brand */}
           <div className="col-span-2">
             <Link href="/" className="text-xl font-semibold tracking-tight">
@@ -128,6 +129,23 @@ export function Footer() {
                   </Link>
                 </li>
               ))}
+            </ul>
+          </div>
+
+          {/* (2026-11-30) 입점·판매자 — 일반 쇼핑몰처럼 아래쪽에서 바로 (새 창: 판매자 화면은 iframe 안에서 안 열림) */}
+          <div>
+            <h3 className="text-sm font-semibold">{L("입점·판매자", "Partners")}</h3>
+            <ul className="mt-4 space-y-2">
+              <li>
+                <PartnerLink href={SELLER_APPLY_PATH} className="text-sm text-muted-foreground transition-colors hover:text-foreground">
+                  {L("입점 신청", "Become a partner")}
+                </PartnerLink>
+              </li>
+              <li>
+                <PartnerLink href={SELLER_LOGIN_PATH} className="text-sm text-muted-foreground transition-colors hover:text-foreground">
+                  {L("판매자 로그인", "Partner sign-in")}
+                </PartnerLink>
+              </li>
             </ul>
           </div>
         </div>

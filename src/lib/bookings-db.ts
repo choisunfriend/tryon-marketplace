@@ -99,12 +99,14 @@ export async function createBooking(
   if (!dateInRange(input.date)) throw new BookingError(bi("예약할 수 없는 날짜입니다", "That date can't be booked"))
   const salon = await db
     .prepare(
-      `SELECT sa.name AS name, sa.store_id AS store_id FROM salons sa JOIN stores st ON st.id = sa.store_id
+      `SELECT sa.name AS name, sa.store_id AS store_id, sa.is_demo AS is_demo FROM salons sa JOIN stores st ON st.id = sa.store_id
         WHERE sa.id = ? AND sa.status = 'active' AND st.status = 'active'`
     )
     .bind(input.salonId)
-    .first<{ name: string; store_id: string }>()
+    .first<{ name: string; store_id: string; is_demo: number }>()
   if (!salon) throw new BookingError(bi("미용실을 찾을 수 없습니다", "Salon not found"), 404)
+  // (2026-11-30) 예시 미용실은 예약을 받지 않음 (화면에서도 막지만 서버에서 한 번 더)
+  if (salon.is_demo) throw new BookingError(bi("예시 미용실이라 예약할 수 없어요", "This is a demo salon and can't be booked"), 403)
 
   let styleName: string | null = null
   let duration = 60

@@ -26,6 +26,7 @@ export interface SalonRow {
   description: string | null
   cover_url: string | null
   status: SalonStatus
+  is_demo: number // (2026-11-30) 1 = 예시 미용실(예약 안 받음)
   created_at: string
   updated_at: string
 }
@@ -85,6 +86,7 @@ export interface SalonInput {
   description?: string | null
   cover_url?: string | null
   status?: SalonStatus
+  is_demo?: number
 }
 
 export function parseSalonInput(body: Record<string, unknown>, creating: boolean): SalonInput {
@@ -117,6 +119,7 @@ export function parseSalonInput(body: Record<string, unknown>, creating: boolean
     if (body.status !== "active" && body.status !== "hidden") throw new Error(bi("status 는 active | hidden", "status must be active | hidden"))
     out.status = body.status
   }
+  if ("is_demo" in body) out.is_demo = body.is_demo === true || body.is_demo === 1 ? 1 : 0
   return out
 }
 
@@ -281,9 +284,10 @@ export interface PublicSalon {
   cover_url: string | null
   store_name: string
   style_count: number
+  is_demo: number
 }
 
-const PUBLIC_SALON_COLS = `sa.id, sa.name, sa.lat, sa.lng, sa.address, sa.country, sa.cover_url, st.name AS store_name,
+const PUBLIC_SALON_COLS = `sa.id, sa.name, sa.lat, sa.lng, sa.address, sa.country, sa.cover_url, sa.is_demo, st.name AS store_name,
   (SELECT COUNT(*) FROM salon_styles ss WHERE ss.salon_id = sa.id AND ss.status = 'active') AS style_count`
 const PUBLIC_SALON_WHERE = `sa.status = 'active' AND st.status = 'active'`
 
@@ -385,13 +389,13 @@ export async function createSalon(db: D1Database, storeId: string, input: SalonI
   const now = new Date().toISOString()
   await db
     .prepare(
-      `INSERT INTO salons (id, store_id, name, lat, lng, address, country, phone, hours, booking_url, description, cover_url, status, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO salons (id, store_id, name, lat, lng, address, country, phone, hours, booking_url, description, cover_url, status, is_demo, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(
       id, storeId, input.name, input.lat, input.lng, input.address ?? null, input.country ?? null,
       input.phone ?? null, input.hours ?? null, input.booking_url ?? null, input.description ?? null,
-      input.cover_url ?? null, input.status ?? "active", now, now
+      input.cover_url ?? null, input.status ?? "active", input.is_demo ?? 0, now, now
     )
     .run()
   return getSalon(db, id)

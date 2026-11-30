@@ -28,6 +28,7 @@ type Salon = {
   description: string | null
   cover_url: string | null
   status: "active" | "hidden"
+  is_demo: number
   style_count: number
 }
 
@@ -59,6 +60,7 @@ const emptySalon = {
   description: "",
   cover_url: "",
   status: "active" as "active" | "hidden",
+  is_demo: false,
   store_id: "",
 }
 
@@ -158,6 +160,7 @@ export default function AdminSalonsPage() {
       description: s.description ?? "",
       cover_url: s.cover_url ?? "",
       status: s.status,
+      is_demo: !!s.is_demo,
       store_id: s.store_id,
     })
   }
@@ -289,7 +292,7 @@ export default function AdminSalonsPage() {
                   {me?.role === "platform" && <td className="px-3 py-2">{s.store_name}</td>}
                   <td className="px-3 py-2 text-muted-foreground">{s.address ?? `${s.lat}, ${s.lng}`}</td>
                   <td className="px-3 py-2">{s.style_count}</td>
-                  <td className="px-3 py-2">{s.status === "active" ? L("지도에 보임", "On the map") : L("숨김", "Hidden")}</td>
+                  <td className="px-3 py-2">{s.status === "active" ? L("지도에 보임", "On the map") : L("숨김", "Hidden")}{s.is_demo ? L(" · 예시", " · demo") : ""}</td>
                   <td className="space-x-2 whitespace-nowrap px-3 py-2 text-right">
                     <button type="button" className="underline" onClick={() => loadStyles(s)}>{L("헤어스타일", "Hairstyles")}</button>
                     <button type="button" className="underline" onClick={() => startEdit(s)}>{L("수정", "Edit")}</button>
@@ -347,6 +350,14 @@ export default function AdminSalonsPage() {
                 </select>
               </label>
             </div>
+            {/* (2026-11-30) 예시 미용실 — 지도에 "예시 · 제휴 미용실 모집 중"으로 보이고 예약은 받지 않음 */}
+            <label className="flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-0.5 size-4" checked={form.is_demo} onChange={(e) => setForm({ ...form, is_demo: e.target.checked })} />
+              <span>
+                {L("예시 미용실", "Demo salon")}
+                <span className="block text-xs text-muted-foreground">{L("손님에게 「예시」로 보이고 예약 버튼 대신 입점 안내가 나와요. 실제 미용실이면 끄세요.", "Shown to customers as a demo; booking is replaced by a partner sign-up notice. Turn off for real salons.")}</span>
+              </span>
+            </label>
             <label className="block text-sm">
               {L("영업시간", "Hours")}
               <input className={input} value={form.hours} onChange={(e) => setForm({ ...form, hours: e.target.value })} placeholder={L("화~일 10:00-20:00 · 월 휴무", "Tue–Sun 10:00-20:00 · closed Mon")} maxLength={200} />
