@@ -107,7 +107,7 @@ export function LoginPrompt() {
   return (
     <>
     <Dialog open={open} onOpenChange={(o) => { if (!o) close() }}>
-      <DialogContent className="sm:max-w-sm">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>{L("로그인", "Sign in")}</DialogTitle>
           <DialogDescription>

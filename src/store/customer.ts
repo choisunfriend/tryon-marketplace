@@ -118,7 +118,9 @@ export const useCustomer = create<CustomerState>()((set, get) => ({
       const timer = window.setInterval(() => {
         if (!webPending || webPending.rid !== rid) { clearInterval(timer); return }
         if (++ticks > 500) { finishWeb(null, "cancelled"); return }
-        if (popup.closed && ++closedTicks > 4) { finishWeb(null, "cancelled"); return }
+        /* (2026-11-30) 구글 로그인 화면(COOP)으로 넘어가면 브라우저가 팝업을 "닫힘"으로 보여 줌 — 진짜 닫힌 게 아님.
+           그래서 닫힘을 실패로 보지 않고 결과를 계속 물어봄 · 버튼만 다시 누를 수 있게 풀어 줌 */
+        if (popup.closed && ++closedTicks === 5) useCustomer.setState({ loggingIn: false })
         void fetch(`/api/customer/oauth/poll?rid=${rid}`, { cache: "no-store" }).then((r) => r.json()).then((d) => {
           if (!webPending || webPending.rid !== rid || d.pending) return
           finishWeb(d.ticket, d.error)
