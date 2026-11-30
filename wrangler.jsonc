@@ -58,10 +58,10 @@
     "FRAME_ANCESTORS": "https://choisunfriend.github.io",
     "APPLE_CLIENT_IDS": "com.ylcompany.stylepeek com.ylcompany.stylepeek.web",
     "APPLE_SERVICES_ID": "com.ylcompany.stylepeek.web",
-    "GOOGLE_CLIENT_IDS": "여기에구글클라이언트ID.apps.googleusercontent.com",
-    "GOOGLE_WEB_CLIENT_ID": "여기에구글클라이언트ID.apps.googleusercontent.com",
-    "KAKAO_CLIENT_IDS": "여기에카카오REST키",
-    "KAKAO_REST_API_KEY": "여기에카카오REST키"
+    "GOOGLE_CLIENT_IDS": "123456789-abcd....apps.googleusercontent.com",
+    "GOOGLE_WEB_CLIENT_ID": "123456789-abcd....apps.googleusercontent.com",
+    "KAKAO_CLIENT_IDS": "45f9d203e41b937d31e1b803fa2ae19b",
+    "KAKAO_REST_API_KEY": "45f9d203e41b937d31e1b803fa2ae19b"
   },
   "observability": { "enabled": true }
 }
