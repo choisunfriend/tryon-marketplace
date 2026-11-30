@@ -38,7 +38,8 @@ export function Header({ categories = [] }: HeaderProps) {
   const doLogout = async () => {
     setMobileMenuOpen(false)
     await logout()
-    router.push("/shop")
+    // (2026-11-30) 보던 화면 그대로 — 로그아웃 상태로만 바뀜 (예전엔 /shop 으로 보내서 지도에서 쇼핑몰로 넘어갔음)
+    router.refresh()
   }
   const router = useRouter()
 
@@ -195,7 +196,7 @@ export function Header({ categories = [] }: HeaderProps) {
 
           {/* (2026-11-28) 내 계정 — 모바일(앱)에서도 보임 · 로그인 안 돼 있으면 로그인 창 */}
           <button
-            onClick={() => (me?.kind === "member" ? router.push("/account") : requireLogin(() => router.push("/account")))}
+            onClick={() => (me?.kind === "member" ? router.push("/account") : requireLogin())}  // (2026-11-30) 로그인 뒤 보던 화면에 그대로 (내 계정으로 끌고 가지 않음)
             className="inline-flex h-10 w-10 items-center justify-center rounded-md hover:bg-accent"
             aria-label={me?.kind === "member" ? L("내 계정", "My Account") : tCommon("signIn")}
           >
