@@ -52,7 +52,7 @@ function securityHeaders(response: NextResponse, admin: boolean, turnstile = fal
   response.headers.set("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload")
   // (2026-11-01) geolocation=(self): 미용실 지도의 "내 위치" (앱 iframe 에 allow="geolocation" 도 있어야 함)
   response.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(self), payment=(), usb=()")
-  response.headers.set("Cross-Origin-Opener-Policy", "same-origin")
+  response.headers.set("Cross-Origin-Opener-Policy", "same-origin-allow-popups")   // (2026-11-28) 구글·카카오 로그인 팝업이 결과를 돌려줄 수 있게
   if (admin) {
     response.headers.set("X-Frame-Options", "DENY")
     // (2026-11-01) 관리자 화면은 브라우저·Cloudflare 가 저장해 두지 못하게 함.
@@ -154,8 +154,9 @@ export const config = {
 }
 
 // (2026-11-28) 앱스토어 앱(Capacitor)은 capacitor://localhost 에서 쇼핑몰을 iframe 으로 띄웁니다.
+// (2026-11-30) 안드로이드 APK(Capacitor)는 https://localhost 에서 띄웁니다.
 //   https 웹앱 목록(APP_ORIGINS)과 따로 둡니다. 바꾸려면 NATIVE_FRAME_ANCESTORS(공백 구분).
 function nativeFrameAncestors(): string[] {
-  const raw = (process.env.NATIVE_FRAME_ANCESTORS ?? "capacitor://localhost")
+  const raw = (process.env.NATIVE_FRAME_ANCESTORS ?? "capacitor://localhost https://localhost")
   return raw.split(/[\s,]+/).map((s) => s.trim()).filter((s) => /^(capacitor|ionic|https):\/\/[A-Za-z0-9.-]+(:\d+)?$/.test(s))
 }

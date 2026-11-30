@@ -4,7 +4,8 @@
 // (2026-11-28) 로그인 창 — 예약하기·구매하기·내 계정을 눌렀는데 로그인이 안 돼 있으면 뜸
 //   const requireLogin = useRequireLogin()
 //   requireLogin(() => openBooking())   // 로그인돼 있으면 바로, 아니면 로그인 창 → 로그인 끝나면 이어서
-// 로그인 자체는 앱이 합니다(애플 로그인). 앱 밖(웹)에서는 "앱에서 로그인" 안내만 보입니다.
+// 앱 안: Apple(iOS 앱이 직접 · 안드로이드 앱은 브라우저 창) + 구글·카카오
+// 앱 밖(브라우저): Apple·구글·카카오 팝업 로그인 (2026-11-30 Apple 웹 추가 — 서버에 APPLE_SERVICES_ID 필요)
 // ============================================================================
 
 import { useEffect, useState } from "react"
@@ -63,11 +64,11 @@ export function LoginPrompt() {
   const requiredOk = CONSENT_ITEMS.every((i) => !i.required || checks[i.id])
 
   // 켜진 로그인 방식 (구글·카카오는 Cloudflare 값을 넣어야 보임)
-  const [prov, setProv] = useState({ apple: true, google: false, kakao: false })
+  const [prov, setProv] = useState({ apple: true, appleWeb: false, google: false, kakao: false })
   useEffect(() => {
     if (!open) return
     let alive = true
-    api<{ providers: typeof prov }>("/api/customer/config").then((r) => { if (alive && r.ok && r.data.providers) setProv({ ...r.data.providers, apple: true }) })
+    api<{ providers: typeof prov }>("/api/customer/config").then((r) => { if (alive && r.ok && r.data.providers) setProv({ ...r.data.providers, appleWeb: !!r.data.providers.appleWeb, apple: true }) })
     return () => { alive = false }
   }, [open, api])
 
@@ -101,6 +102,7 @@ export function LoginPrompt() {
   }, [open, me, then, close])
 
   const native = typeof window !== "undefined" && inNativeApp()
+  const showApple = native || prov.appleWeb
 
   return (
     <>
@@ -112,7 +114,7 @@ export function LoginPrompt() {
             {reason ?? L("예약·구매 내역을 기기를 바꿔도 이어서 볼 수 있어요.", "Keep your bookings and orders across devices.")}
           </DialogDescription>
         </DialogHeader>
-        {native ? (
+        {(
           <div className="space-y-3">
             {/* 약관 동의 — 모두 동의 + 항목별 [필수]/[선택] + ">" 전문 보기 */}
             <div className="rounded-md border">
@@ -152,14 +154,14 @@ export function LoginPrompt() {
             {tried && !requiredOk && (
               <p className="text-xs text-destructive">{L("필수 항목에 모두 동의해 주세요.", "Please accept all required items.")}</p>
             )}
-            <Button
+            {showApple && <Button
               className="h-11 w-full bg-black text-white hover:bg-black/90"
               disabled={loggingIn}
               onClick={() => startLogin("apple")}
             >
               <span aria-hidden className="mr-2 text-lg leading-none"></span>
               {loggingIn ? L("로그인 중…", "Signing in…") : L("동의하고 Apple로 계속하기", "Agree and continue with Apple")}
-            </Button>
+            </Button>}
             {prov.google && (
               <Button variant="outline" className="h-11 w-full" disabled={loggingIn} onClick={() => startLogin("google")}>
                 <span aria-hidden className="mr-2 font-bold text-[#4285F4]">G</span>
@@ -172,17 +174,19 @@ export function LoginPrompt() {
                 {L("동의하고 카카오로 계속하기", "Agree and continue with Kakao")}
               </Button>
             )}
-            {error && error !== "cancelled" && (
+            {!showApple && !prov.google && !prov.kakao && (
+              <p className="text-sm text-muted-foreground">{L("지금은 로그인을 준비하고 있어요. 잠시 뒤 다시 시도해 주세요.", "Sign-in is being set up. Please try again later.")}</p>
+            )}
+            {error === "popup-blocked" && (
+              <p className="text-sm text-destructive">{L("로그인 창이 막혔어요. 브라우저에서 팝업을 허용한 뒤 다시 눌러 주세요.", "The sign-in window was blocked. Allow pop-ups and try again.")}</p>
+            )}
+            {error && error !== "cancelled" && error !== "popup-blocked" && (
               <p className="text-sm text-destructive">{L("로그인하지 못했어요. 다시 시도해 주세요.", "Couldn't sign in. Please try again.")}</p>
             )}
             <p className="text-xs text-muted-foreground">
               <Link className="underline" href="/policies/privacy">{L("개인정보처리방침", "Privacy Policy")}</Link>
             </p>
           </div>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            {L("로그인은 Today's Stylepeek 앱에서 할 수 있어요. 앱을 설치한 뒤 다시 시도해 주세요.", "Sign-in is available in the Today's Stylepeek app. Please try again in the app.")}
-          </p>
         )}
       </DialogContent>
     </Dialog>
