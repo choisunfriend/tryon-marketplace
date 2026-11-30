@@ -29,6 +29,7 @@ type StoreItem = {
   payout_account: string | null
   status: "pending" | "active" | "suspended"
   commission_rate: number
+  is_demo?: number
   product_count: number
   owner_emails: string | null
   created_at: string
@@ -116,6 +117,16 @@ export default function AdminStoresPage() {
     if (status === "suspended" && !window.confirm(L(`"${s.name}" 입점사를 정지할까요?\n그 입점사 계정은 바로 관리자 화면을 못 씁니다.`, `Suspend "${s.name}"?\nIts accounts lose access to the admin right away.`))) return
     try {
       await call(`/api/admin/stores/${s.id}`, "PATCH", { status })
+      await load()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  // (2026-11-30) 샘플 입점사 켜고 끄기 — 샘플이면 그 상품 페이지에 「샘플 상품 · 구매 불가」 + 입점 모집
+  async function setDemo(s: StoreItem, demo: boolean) {
+    try {
+      await call(`/api/admin/stores/${s.id}`, "PATCH", { is_demo: demo })
       await load()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -247,6 +258,7 @@ export default function AdminStoresPage() {
                   {s.review_status === "rejected" && s.review_note && (
                     <p className="text-xs text-muted-foreground">{s.review_note}</p>
                   )}
+                  {!!s.is_demo && <span className="ml-2 rounded bg-neutral-100 px-1.5 py-0.5 text-xs text-muted-foreground">{L("샘플", "Sample")}</span>}
                 </td>
                 <td className="px-4 py-2">{s.product_count}</td>
                 <td className="px-4 py-2 text-xs">{s.owner_emails ?? "-"}</td>
@@ -261,6 +273,9 @@ export default function AdminStoresPage() {
                       {L("정지", "Suspend")}
                     </button>
                   )}
+                  <button type="button" className="underline" onClick={() => setDemo(s, !s.is_demo)}>
+                    {s.is_demo ? L("실제 상품으로 표시", "Mark as real") : L("샘플로 표시", "Mark as sample")}
+                  </button>
                   <button type="button" className="underline" onClick={() => addUser(s)}>
                     {L("계정 추가", "Add account")}
                   </button>
