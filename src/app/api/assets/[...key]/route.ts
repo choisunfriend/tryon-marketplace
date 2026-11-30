@@ -1,5 +1,5 @@
 import { getAssetsBucket } from "@/lib/assets-bucket"
-import { appOrigins } from "@/lib/security"
+import { customerOrigins } from "@/lib/customer-auth"
 
 // ============================================================================
 // R2 파일 제공 — /api/assets/products/.../main.jpg
@@ -8,9 +8,11 @@ import { appOrigins } from "@/lib/security"
 
 // (2026-10-17 보안 1차) 다른 사이트에서 3D·이미지 파일을 가져다 쓰는 것을 줄이려고 CORS 를 앱 주소로만 엽니다.
 // (같은 도메인의 쇼핑 화면 <img> 는 CORS 와 상관없이 그대로 보입니다)
+// (2026-12-01) iOS·안드로이드 앱(capacitor://localhost · https://localhost)도 허용 — 예전엔 웹(github.io)만 열려 있어서
+//   앱에서는 쇼핑몰 옷(3D 파일)을 못 받아 "입혀지지 않음"(웹에선 됨). 목록은 customer-auth 의 customerOrigins() 와 같음
 function corsHeaders(request: Request): Record<string, string> {
   const origin = request.headers.get("origin")
-  if (origin && appOrigins().includes(origin)) return { "Access-Control-Allow-Origin": origin, Vary: "Origin" }
+  if (origin && customerOrigins().includes(origin)) return { "Access-Control-Allow-Origin": origin, Vary: "Origin" }
   return { Vary: "Origin" }
 }
 
