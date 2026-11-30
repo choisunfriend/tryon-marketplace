@@ -9,6 +9,7 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { SalonBooking } from "@/components/salons/salon-booking"
 import { PartnerCta } from "@/components/partner/partner-links"
 import { listenForAppHello, parentAppOrigin, postToApp } from "@/lib/app-bridge"
@@ -399,14 +400,29 @@ export function SalonMap() {
     )
   }, [])
 
-  // 이미 허락된 경우에만 조용히 내 위치로 (처음부터 권한 창을 띄우지 않음)
+  // (2026-11-30) 지도에 들어오면 위치 사용 동의 창 — 이미 허락됐으면 묻지 않고 바로 내 위치로
+  //   거절은 이번 접속(sessionStorage) 동안만 기억, 브라우저가 이미 막아 둔 경우(denied)는 묻지 않음
+  const [geoAsk, setGeoAsk] = useState(false)
   useEffect(() => {
+    if (!("geolocation" in navigator)) return
+    let declined = false
+    try { declined = sessionStorage.getItem("geo-consent") === "no" } catch { /* 저장소 못 씀 */ }
+    const ask = () => { if (!declined) setGeoAsk(true) }
     const perms = (navigator as Navigator & { permissions?: Permissions }).permissions
+    if (!perms?.query) return ask()
     perms
-      ?.query({ name: "geolocation" as PermissionName })
-      .then((s) => s.state === "granted" && setTimeout(() => locate(true), 600))
-      .catch(() => {})
+      .query({ name: "geolocation" as PermissionName })
+      .then((s) => {
+        if (s.state === "granted") setTimeout(() => locate(true), 600)
+        else if (s.state === "prompt") ask()
+      })
+      .catch(ask)
   }, [locate])
+  const answerGeo = (yes: boolean) => {
+    setGeoAsk(false)
+    if (yes) locate(false)
+    else try { sessionStorage.setItem("geo-consent", "no") } catch { /* 무시 */ }
+  }
 
   async function onSearch(e: React.FormEvent) {
     e.preventDefault()
@@ -497,6 +513,21 @@ export function SalonMap() {
   )
 
   return (
+    <>
+    <Dialog open={geoAsk} onOpenChange={(o) => { if (!o) answerGeo(false) }}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>{L("현재 위치를 사용할까요?", "Use your current location?")}</DialogTitle>
+          <DialogDescription>
+            {L("내 주변 미용실·옷가게를 지도에 보여 드리려고 현재 위치를 사용해요. 위치는 지도 이동에만 쓰고 저장하지 않아요.", "We use your current location to show salons and shops near you. It's only used to move the map and isn't stored.")}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex gap-2">
+          <Button variant="outline" className="flex-1" onClick={() => answerGeo(false)}>{L("나중에", "Not now")}</Button>
+          <Button className="flex-1" onClick={() => answerGeo(true)}>{L("동의", "Allow")}</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
     <div className="relative flex h-[calc(100dvh-8rem)] min-h-[480px] flex-col lg:flex-row">
       {/* 지도 */}
       <div className="relative min-h-[55%] flex-1">
@@ -744,5 +775,6 @@ export function SalonMap() {
         )}
       </aside>
     </div>
+    </>
   )
 }
