@@ -195,8 +195,7 @@ export function Header({ categories = [] }: HeaderProps) {
 
           {/* (2026-11-28) 내 계정 — 모바일(앱)에서도 보임 · 로그인 안 돼 있으면 로그인 창 */}
           <button
-            // (2026-11-30) 로그인 안 됐으면 로그인 창만 — 로그인 뒤에는 보던 화면 그대로 (내 계정으로 안 넘어감)
-            onClick={() => (me?.kind === "member" ? router.push("/account") : requireLogin())}
+            onClick={() => (me?.kind === "member" ? router.push("/account") : requireLogin(() => router.push("/account")))}
             className="inline-flex h-10 w-10 items-center justify-center rounded-md hover:bg-accent"
             aria-label={me?.kind === "member" ? L("내 계정", "My Account") : tCommon("signIn")}
           >
