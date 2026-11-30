@@ -8,6 +8,8 @@ import { formatPrice } from "@/lib/utils"
 import { siteConfig } from "@/lib/config"
 import data from "@/data/products.json"
 import { getL } from "@/i18n/server"
+import { getProductsDb } from "@/lib/products-db"
+import { isSampleProduct } from "@/lib/stores-db"
 import { catDescription, catName } from "@/i18n/catalog"
 
 interface SlugPageProps {
@@ -111,7 +113,7 @@ export default async function SlugPage({ params }: SlugPageProps) {
     const primaryCategory =
       validCategories.find((c) => c.parentId) ?? validCategories[0] ?? null
 
-    const [relatedProducts, brand, categoryAncestors] = await Promise.all([
+    const [relatedProducts, brand, categoryAncestors, isSample] = await Promise.all([
       primaryCategory
         ? productRepository
             .getByCategory(primaryCategory.slug, { page: 1, limit: 5 })
@@ -121,6 +123,8 @@ export default async function SlugPage({ params }: SlugPageProps) {
       primaryCategory
         ? categoryRepository.getAncestors(primaryCategory.id)
         : Promise.resolve([]),
+      // (2026-11-30) 샘플 입점사 상품이면 「샘플 상품 · 구매 불가」
+      getProductsDb().then((db) => isSampleProduct(db, product.id)),
     ])
 
     return (
@@ -129,6 +133,7 @@ export default async function SlugPage({ params }: SlugPageProps) {
         relatedProducts={relatedProducts}
         brand={brand}
         categoryAncestors={categoryAncestors}
+        isSample={isSample}
       />
     )
   }
