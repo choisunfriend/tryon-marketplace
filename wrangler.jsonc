@@ -54,8 +54,14 @@
   ],
   // GYEOL 앱 주소(공백 구분, https 만 · 와일드카드 안 됨) — 매장 iframe 허용(frame-ancestors)과 3D 파일 CORS 에 씁니다
   // (2026-10-17 보안 1차: *.choisunfriend.workers.dev 와일드카드 제거)
-  "vars": {
-    "FRAME_ANCESTORS": "https://choisunfriend.github.io"
+    "vars": {
+    "FRAME_ANCESTORS": "https://choisunfriend.github.io",
+    "APPLE_CLIENT_IDS": "com.ylcompany.stylepeek com.ylcompany.stylepeek.web",
+    "APPLE_SERVICES_ID": "com.ylcompany.stylepeek.web",
+    "GOOGLE_CLIENT_IDS": "여기에구글클라이언트ID.apps.googleusercontent.com",
+    "GOOGLE_WEB_CLIENT_ID": "여기에구글클라이언트ID.apps.googleusercontent.com",
+    "KAKAO_CLIENT_IDS": "여기에카카오REST키",
+    "KAKAO_REST_API_KEY": "여기에카카오REST키"
   },
   "observability": { "enabled": true }
 }
