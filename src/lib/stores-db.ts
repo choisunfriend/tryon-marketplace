@@ -34,6 +34,8 @@ export interface StoreRow {
   payout_status: string
   payout_ref: string | null
   payout_account: string | null
+  // 0011 — 1 = 샘플 입점사(상품 구매 불가 표시)
+  is_demo?: number
 }
 
 export type ReviewStatus = StoreRow["review_status"]
@@ -64,6 +66,21 @@ export async function touchLogin(db: D1Database, userId: string) {
 
 export async function getStore(db: D1Database, id: string) {
   return db.prepare(`SELECT * FROM stores WHERE id = ?`).bind(id).first<StoreRow>()
+}
+
+/** (2026-11-30) 상품이 샘플 입점사 것인지 — 상품 페이지의 「구매하기 / 샘플 상품」 버튼을 정함
+ *  모르면(입점사 없음·DB 없음·0011 마이그레이션 전) 안전하게 샘플로 봄 */
+export async function isSampleProduct(db: D1Database | null, productId: string): Promise<boolean> {
+  if (!db) return true
+  try {
+    const row = await db
+      .prepare(`SELECT s.is_demo AS is_demo FROM products p JOIN stores s ON s.id = p.store_id WHERE p.id = ?`)
+      .bind(productId)
+      .first<{ is_demo: number | null }>()
+    return !row || row.is_demo !== 0
+  } catch {
+    return true
+  }
 }
 
 export async function listStores(db: D1Database) {
@@ -119,7 +136,7 @@ export async function createStoreWithOwner(
 export async function updateStore(
   db: D1Database,
   id: string,
-  input: { name?: string; status?: StoreStatus; commission_rate?: number }
+  input: { name?: string; status?: StoreStatus; commission_rate?: number; is_demo?: boolean }
 ) {
   const sets: string[] = []
   const vals: unknown[] = []
@@ -132,6 +149,7 @@ export async function updateStore(
   // 운영자가 직접 영업 시작시키면 심사도 승인으로 봄
   if (input.status === "active") add("review_status", "approved")
   if (input.commission_rate !== undefined) add("commission_rate", input.commission_rate)
+  if (input.is_demo !== undefined) add("is_demo", input.is_demo ? 1 : 0)
   if (!sets.length) throw new Error(bi("바꿀 값이 없습니다", "Nothing to update"))
   sets.push("updated_at = ?")
   vals.push(new Date().toISOString())
