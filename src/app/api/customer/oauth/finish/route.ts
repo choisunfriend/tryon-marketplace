@@ -3,7 +3,7 @@
 import { withLang } from "@/i18n/api"
 import { bi } from "@/i18n/l"
 import { bearerToken, cfail, cjson, clientInfo, customerDb, optionalCustomer, overCustomerLimit, preflight, readJson } from "@/lib/customer-auth"
-import { AccountError, cleanSessionMeta, endSession, hashToken, linkOrLogin, toPublic, TOKEN_RE } from "@/lib/customers-db"
+import { AccountError, cleanSessionMeta, loginMode, endSession, hashToken, linkOrLogin, toPublic, TOKEN_RE } from "@/lib/customers-db"
 import { sha256b64u, unsign } from "@/lib/oauth-web"
 import type { VerifiedIdentity } from "@/lib/oidc"
 
@@ -24,11 +24,13 @@ async function handlePOST(request: Request) {
     // (2026-11-30) 애플 웹 로그인은 이름을 id_token 밖(user)으로 줌 → 티켓에 담아 온 이름을 씀
     const idt = t.idt
     if (!idt.name && t.name) idt.name = t.name.slice(0, 80)
-    const r = await linkOrLogin(d.db, idt, current, cleanSessionMeta(body), info)
+    const r = await linkOrLogin(d.db, idt, current, cleanSessionMeta(body), info, loginMode(body.mode))
     const old = bearerToken(request)
     if (old && TOKEN_RE.test(old)) await endSession(d.db, await hashToken(old))
     return cjson(request, { success: true, token: r.token, expiresAt: r.expiresAt, customer: await toPublic(d.db, r.customer), merged: r.merged, created: r.created })
   } catch (e) {
+    // (2026-11-30) 로그인 화면에서 가입 안 된 계정 → 회원가입으로 (계정은 만들지 않음)
+    if (e instanceof AccountError && e.status === 404) return cfail(request, "not_registered", 404)
     if (e instanceof AccountError && e.status === 403) return cfail(request, bi("사용이 중지된 계정입니다", "This account is disabled"), 403)
     return cfail(request, bi("로그인하지 못했습니다", "Couldn't sign in"), 500)
   }

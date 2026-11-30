@@ -21,7 +21,8 @@ const WEB_KEY = "gyeol_customer_token"
 const webSave = (t: string | null) => { try { if (t) localStorage.setItem(WEB_KEY, t); else localStorage.removeItem(WEB_KEY) } catch {} }
 const webLoad = () => { try { const t = localStorage.getItem(WEB_KEY); return t && /^gy_[0-9a-f]{64}$/.test(t) ? t : null } catch { return null } }
 const b64u = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(b instanceof Uint8Array ? b : new Uint8Array(b)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
-let webPending: { verifier: string; popup: Window | null; timer: number; rid: string } | null = null
+let webPending: { verifier: string; popup: Window | null; timer: number; rid: string; mode: LoginMode } | null = null
+export type LoginMode = "login" | "signup"
 
 /** 팝업 결과(티켓) → 토큰 */
 function finishWeb(ticket: unknown, error: unknown) {
@@ -29,7 +30,7 @@ function finishWeb(ticket: unknown, error: unknown) {
   webPending = null; clearInterval(p.timer)
   try { p.popup?.close() } catch {}
   if (typeof ticket !== "string") { useCustomer.setState({ loggingIn: false, error: typeof error === "string" ? error : "failed" }); return }
-  void useCustomer.getState().api<{ token?: string }>("/api/customer/oauth/finish", { method: "POST", body: JSON.stringify({ ticket, verifier: p.verifier, platform: "web" }) })
+  void useCustomer.getState().api<{ token?: string }>("/api/customer/oauth/finish", { method: "POST", body: JSON.stringify({ ticket, verifier: p.verifier, platform: "web", mode: p.mode }) })
     .then((r) => {
       if (r.ok && typeof r.data.token === "string") return useCustomer.getState().setToken(r.data.token)
       useCustomer.setState({ loggingIn: false, error: r.data.error || "failed" })
@@ -54,7 +55,8 @@ interface CustomerState {
   error: string | null
   setToken: (token: string | null) => Promise<void>
   refresh: () => Promise<void>
-  login: (provider: "apple" | "google" | "kakao") => void
+  /** mode: "login"(가입 안 됐으면 error="not_registered") · "signup"(약관 동의 후 가입) */
+  login: (provider: "apple" | "google" | "kakao", mode?: LoginMode) => void
   logout: () => Promise<void>
   deleteAccount: () => Promise<boolean>
   api: <T = unknown>(path: string, init?: RequestInit) => Promise<{ ok: boolean; status: number; data: T & { success?: boolean; error?: string } }>
@@ -96,10 +98,10 @@ export const useCustomer = create<CustomerState>()((set, get) => ({
     set({ me: r.ok ? r.data.customer : null })
   },
 
-  login: (provider) => {
+  login: (provider, mode = "signup") => {
     set({ loggingIn: true, error: null })
     if (inNativeApp()) {
-      if (!postToApp({ type: "gyeol-login", provider })) set({ loggingIn: false, error: "not-in-app" })
+      if (!postToApp({ type: "gyeol-login", provider, mode })) set({ loggingIn: false, error: "not-in-app" })
       return
     }
     /* (2026-11-30) 애플도 웹 팝업으로 — 서버에 APPLE_SERVICES_ID 가 없으면 start 가 503 → 팝업에 안내가 뜸 */
@@ -126,7 +128,7 @@ export const useCustomer = create<CustomerState>()((set, get) => ({
           finishWeb(d.ticket, d.error)
         }).catch(() => {})
       }, 1200)
-      webPending = { verifier, popup, timer, rid }
+      webPending = { verifier, popup, timer, rid, mode }
       popup.location.href = `/api/customer/oauth/${provider}/start?chal=${b64u(h)}&lang=${lang}&web=1&rid=${rid}`
     })
   },

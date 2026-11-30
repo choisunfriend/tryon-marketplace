@@ -192,6 +192,9 @@ export class AccountError extends Error {
   }
 }
 
+export type LoginMode = "login" | "signup"
+export const loginMode = (v: unknown): LoginMode | undefined => (v === "login" || v === "signup" ? v : undefined)
+
 /**
  * 로그인 수단 연결 또는 그 수단으로 로그인.
  * current: 지금 앱이 들고 있는 고객(없을 수 있음)
@@ -202,7 +205,10 @@ export async function linkOrLogin(
   idt: VerifiedIdentity,
   current: Customer | null,
   meta: SessionMeta,
-  info: { lang: string | null; country: string | null }
+  info: { lang: string | null; country: string | null },
+  // (2026-11-30) mode "login": 가입된 계정이 없으면 새로 만들지 않고 AccountError(404 "not registered")
+  //   → 화면이 회원가입(약관 동의)으로 보냄 · "signup"/없음: 예전처럼 없으면 만듦(예전 앱 빌드 호환)
+  mode?: LoginMode
 ): Promise<{ customer: Customer; token: string; expiresAt: string; merged: boolean; created: boolean }> {
   const now = nowIso()
   const existing = await db
@@ -232,6 +238,7 @@ export async function linkOrLogin(
       .bind(now, idt.email, idt.provider, idt.subject)
       .run()
   } else {
+    if (mode === "login" && !(current && current.kind === "member")) throw new AccountError("not registered", 404)
     if (current) {
       target = current // 지금 고객(가입 전 또는 정식)에 이 로그인 수단을 붙임
     } else {

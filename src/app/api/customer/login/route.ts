@@ -7,7 +7,7 @@
 import { withLang } from "@/i18n/api"
 import { bi } from "@/i18n/l"
 import { cfail, cjson, clientInfo, customerDb, optionalCustomer, overCustomerLimit, preflight, readJson, bearerToken } from "@/lib/customer-auth"
-import { AccountError, cleanSessionMeta, endSession, hashToken, linkOrLogin, toPublic, TOKEN_RE } from "@/lib/customers-db"
+import { AccountError, cleanSessionMeta, loginMode, endSession, hashToken, linkOrLogin, toPublic, TOKEN_RE } from "@/lib/customers-db"
 import { isProvider, OidcError, verifyIdToken } from "@/lib/oidc"
 
 async function handlePOST(request: Request) {
@@ -33,7 +33,7 @@ async function handlePOST(request: Request) {
   if ("err" in d) return d.err
   try {
     const current = await optionalCustomer(request, d.db)
-    const r = await linkOrLogin(d.db, idt, current, cleanSessionMeta(body), info)
+    const r = await linkOrLogin(d.db, idt, current, cleanSessionMeta(body), info, loginMode(body.mode))
     // 예전 토큰은 끝냄 (가입 전 고객이 합쳐져 지워졌다면 이미 없음)
     const old = bearerToken(request)
     if (old && TOKEN_RE.test(old)) await endSession(d.db, await hashToken(old))
@@ -46,6 +46,8 @@ async function handlePOST(request: Request) {
       created: r.created,
     })
   } catch (e) {
+    // (2026-11-30) 로그인 화면에서 가입 안 된 계정 → 회원가입으로 (계정은 만들지 않음)
+    if (e instanceof AccountError && e.status === 404) return cfail(request, "not_registered", 404)
     if (e instanceof AccountError && e.status === 403) return cfail(request, bi("사용이 중지된 계정입니다", "This account is disabled"), 403)
     return cfail(request, bi("로그인하지 못했습니다", "Couldn't sign in"), 500)
   }

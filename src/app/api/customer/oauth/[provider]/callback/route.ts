@@ -26,9 +26,9 @@ document.getElementById("m").textContent = "이 창을 닫고 쇼핑몰로 돌�
 }
 
 /* (2026-11-30) 실패 이유를 짧은 코드로 — 화면 오류 문구 옆에 작게 보여서 원인을 바로 알 수 있게 */
-function errCode(e: unknown) {
+function errCode(e: unknown, provider: string) {
   const m = (e instanceof Error ? e.message : String(e)).toLowerCase().replace(/[^a-z0-9_ ]/g, "").trim().replace(/\s+/g, "_")
-  return ("failed_" + m).slice(0, 60)
+  return (`failed_${provider}_` + m).slice(0, 60)
 }
 
 function toApp(params: Record<string, string>, viaPage = false) {
@@ -60,7 +60,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ provider: s
     return send({ ticket })
   } catch (e) {
     console.error("[oauth] callback", provider, e instanceof Error ? e.message : String(e))
-    return send({ error: errCode(e) })
+    return send({ error: errCode(e, provider) })
   }
 }
 
@@ -87,6 +87,6 @@ export async function POST(request: Request, ctx: { params: Promise<{ provider: 
     return send({ ticket })
   } catch (e) {
     console.error("[oauth] callback", provider, e instanceof Error ? e.message : String(e))
-    return send({ error: errCode(e) })
+    return send({ error: errCode(e, provider) })
   }
 }
