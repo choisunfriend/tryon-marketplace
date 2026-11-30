@@ -400,13 +400,30 @@ export function SalonMap() {
   }, [])
 
   // 이미 허락된 경우에만 조용히 내 위치로 (처음부터 권한 창을 띄우지 않음)
+  // (2026-11-30) 아직 안 물어봤으면 → 지도 위에 「내 주변 매장 보기」 안내 카드 → 「위치 사용」을 누를 때 기기 권한 창
+  //   이미 거절했거나 「나중에」를 눌렀으면 다시 안 띄움(오른쪽 아래 버튼으로 언제든)
+  const [askLoc, setAskLoc] = useState(false)
   useEffect(() => {
+    let skipped = false
+    try { skipped = localStorage.getItem("gyeol_loc_asked") === "1" } catch {}
     const perms = (navigator as Navigator & { permissions?: Permissions }).permissions
+    if (!perms?.query) {
+      if (!skipped && "geolocation" in navigator) setTimeout(() => setAskLoc(true), 0)
+      return
+    }
     perms
-      ?.query({ name: "geolocation" as PermissionName })
-      .then((s) => s.state === "granted" && setTimeout(() => locate(true), 600))
+      .query({ name: "geolocation" as PermissionName })
+      .then((s) => {
+        if (s.state === "granted") setTimeout(() => locate(true), 600)
+        else if (s.state === "prompt" && !skipped) setAskLoc(true)
+      })
       .catch(() => {})
   }, [locate])
+  const answerLoc = (use: boolean) => {
+    setAskLoc(false)
+    try { localStorage.setItem("gyeol_loc_asked", "1") } catch {}
+    if (use) locate(false)
+  }
 
   async function onSearch(e: React.FormEvent) {
     e.preventDefault()
@@ -522,6 +539,18 @@ export function SalonMap() {
           {chip("salon", L("미용실", "Salons"))}
           {chip("shop", L("옷가게", "Clothing"))}
         </div>
+        {askLoc && (
+          <div className="absolute inset-x-3 top-14 z-10 rounded-lg border bg-background p-3 shadow-lg sm:left-auto sm:w-80">
+            <p className="flex items-center gap-2 text-sm font-semibold"><LocateFixed className="h-4 w-4" /> {L("내 주변 매장을 볼까요?", "See places near you?")}</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {L("지금 위치를 쓰면 가까운 미용실·옷가게부터 보여 드려요. 위치는 지도를 옮기는 데만 쓰고 저장하지 않아요.", "We use your location only to move the map to nearby salons and shops. It isn't stored.")}
+            </p>
+            <div className="mt-2 flex justify-end gap-2">
+              <Button size="sm" variant="ghost" onClick={() => answerLoc(false)}>{L("나중에", "Not now")}</Button>
+              <Button size="sm" onClick={() => answerLoc(true)}>{L("위치 사용", "Use my location")}</Button>
+            </div>
+          </div>
+        )}
         <Button
           type="button"
           size="icon"
