@@ -12,7 +12,7 @@ import { Badge } from "@/components/ui/badge"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { SalonBooking } from "@/components/salons/salon-booking"
 import { PartnerCta } from "@/components/partner/partner-links"
-import { listenForAppHello, parentAppOrigin, postToApp } from "@/lib/app-bridge"
+import { listenForAppHello, parentAppOrigin, postToApp, requestAppLocation } from "@/lib/app-bridge"
 import { distanceKm, formatMinor, geocode, MAP_STYLE_URL } from "@/lib/map"
 import { browserMapView, localizeMapLabels } from "@/lib/browser-locale"
 import { useL } from "@/i18n/client"
@@ -387,17 +387,28 @@ export function SalonMap() {
   }, [loadVisible, openSalon, openShop])
 
   const locate = useCallback((quiet = false) => {
-    if (!("geolocation" in navigator)) {
-      if (!quiet) toast.error(L("이 기기에서는 위치를 쓸 수 없어요", "Location isn't available on this device"))
-      return
+    const noPerm = () => {
+      if (!quiet) toast.error(L("위치 권한이 없어요 — 위 검색창에 동네 이름을 넣어 보세요", "No location permission — try typing a neighborhood in the search box above"))
     }
-    navigator.geolocation.getCurrentPosition(
-      (p) => mapRef.current?.flyTo({ center: [p.coords.longitude, p.coords.latitude], zoom: 13 }),
-      () => {
-        if (!quiet) toast.error(L("위치 권한이 없어요 — 위 검색창에 동네 이름을 넣어 보세요", "No location permission — try typing a neighborhood in the search box above"))
-      },
-      { enableHighAccuracy: false, timeout: 8000, maximumAge: 5 * 60 * 1000 }
-    )
+    const fly = (lat: number, lng: number) => mapRef.current?.flyTo({ center: [lng, lat], zoom: 13 })
+    const viaBrowser = () => {
+      if (!("geolocation" in navigator)) {
+        if (!quiet) toast.error(L("이 기기에서는 위치를 쓸 수 없어요", "Location isn't available on this device"))
+        return
+      }
+      navigator.geolocation.getCurrentPosition(
+        (p) => fly(p.coords.latitude, p.coords.longitude),
+        noPerm,
+        { enableHighAccuracy: false, timeout: 8000, maximumAge: 5 * 60 * 1000 }
+      )
+    }
+    // (2026-12-01) 앱 안이면 앱(아이폰 기본 위치 기능)에게 먼저 물어봄 — "localhost 위치 허용" 창이 매번 뜨지 않게
+    //   예전 앱(이 기능 없음)이면 "unsupported" → 예전처럼 브라우저 위치로
+    requestAppLocation().then((r) => {
+      if (r === "unsupported") return viaBrowser()
+      if (typeof r === "object") return fly(r.lat, r.lng)
+      noPerm()
+    })
   }, [])
 
   // (2026-11-30) 지도에 들어오면 위치 사용 동의 창 — 우리 동의 창에서 「동의」를 한 번 누르기 전까지는
