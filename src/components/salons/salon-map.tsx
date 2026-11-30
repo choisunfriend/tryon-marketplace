@@ -400,28 +400,31 @@ export function SalonMap() {
     )
   }, [])
 
-  // (2026-11-30) 지도에 들어오면 위치 사용 동의 창 — 이미 허락됐으면 묻지 않고 바로 내 위치로
-  //   거절은 이번 접속(sessionStorage) 동안만 기억, 브라우저가 이미 막아 둔 경우(denied)는 묻지 않음
+  // (2026-11-30) 지도에 들어오면 위치 사용 동의 창 — 우리 동의 창에서 「동의」를 한 번 누르기 전까지는
+  //   브라우저 권한이 이미 허락돼 있어도 바로 움직이지 않고 먼저 물어봄
+  //   동의는 이 기기에 기억(localStorage) · 「나중에」는 이번 접속(sessionStorage) 동안만 기억
   const [geoAsk, setGeoAsk] = useState(false)
   useEffect(() => {
     if (!("geolocation" in navigator)) return
+    let agreed = false
     let declined = false
-    try { declined = sessionStorage.getItem("geo-consent") === "no" } catch { /* 저장소 못 씀 */ }
-    const ask = () => { if (!declined) setGeoAsk(true) }
-    const perms = (navigator as Navigator & { permissions?: Permissions }).permissions
-    if (!perms?.query) return ask()
-    perms
-      .query({ name: "geolocation" as PermissionName })
-      .then((s) => {
-        if (s.state === "granted") setTimeout(() => locate(true), 600)
-        else if (s.state === "prompt") ask()
-      })
-      .catch(ask)
+    try {
+      agreed = localStorage.getItem("geo-consent") === "yes"
+      declined = sessionStorage.getItem("geo-consent") === "no"
+    } catch { /* 저장소 못 씀 */ }
+    if (agreed) {
+      setTimeout(() => locate(true), 600)
+      return
+    }
+    if (!declined) setGeoAsk(true)
   }, [locate])
   const answerGeo = (yes: boolean) => {
     setGeoAsk(false)
+    try {
+      if (yes) localStorage.setItem("geo-consent", "yes")
+      else sessionStorage.setItem("geo-consent", "no")
+    } catch { /* 무시 */ }
     if (yes) locate(false)
-    else try { sessionStorage.setItem("geo-consent", "no") } catch { /* 무시 */ }
   }
 
   async function onSearch(e: React.FormEvent) {
