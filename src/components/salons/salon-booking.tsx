@@ -33,7 +33,8 @@ function localDate(offset: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
 }
 
-export function SalonBooking({ salonId, salonName, styles }: { salonId: string; salonName: string; styles: StyleLite[] }) {
+// (2026-11-30) demo: 예시 미용실 — 스케줄·로그인·예약 창까지 똑같이 보여 주고, 「예약 요청」만 실제로 보내지 않음
+export function SalonBooking({ salonId, salonName, styles, demo = false }: { salonId: string; salonName: string; styles: StyleLite[]; demo?: boolean }) {
   const { L, lang } = useL()
   const requireLogin = useRequireLogin()
   const me = useCustomer((s) => s.me)
@@ -75,6 +76,11 @@ export function SalonBooking({ salonId, salonName, styles }: { salonId: string; 
 
   async function submit() {
     if (!pick) return
+    if (demo) {
+      toast.info(L("예시 미용실이라 실제 예약은 되지 않아요. 제휴 미용실이 생기면 이렇게 예약할 수 있어요.", "This is a demo salon, so no real booking was made. Partner salons will be booked just like this."))
+      setPick(null)
+      return
+    }
     setBusy(true)
     const r = await api<{ booking: { date: string; time: string } }>("/api/bookings", {
       method: "POST",
@@ -134,7 +140,11 @@ export function SalonBooking({ salonId, salonName, styles }: { salonId: string; 
           })}
         </div>
       )}
-      <p className="mt-1 text-[11px] text-muted-foreground">{L("결제 없이 예약만 받아요. 미용실 확인 후 확정됩니다.", "No payment needed. The salon confirms your request.")}</p>
+      <p className="mt-1 text-[11px] text-muted-foreground">
+        {demo
+          ? L("예시 스케줄이에요 — 예약 요청을 눌러도 실제로 보내지지 않아요.", "Demo schedule — requests are not actually sent.")
+          : L("결제 없이 예약만 받아요. 미용실 확인 후 확정됩니다.", "No payment needed. The salon confirms your request.")}
+      </p>
 
       <Dialog open={!!pick} onOpenChange={(o) => { if (!o) setPick(null) }}>
         <DialogContent className="sm:max-w-sm">

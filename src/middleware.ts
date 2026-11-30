@@ -110,8 +110,10 @@ async function route(request: NextRequest, lang: Locale | null): Promise<NextRes
   const path = request.nextUrl.pathname
   const admin = isAdminPath(path)
 
-  // (2026-11-15) 손님 로그인·내 계정 화면은 아직 없음(템플릿 가짜) → 쇼핑 화면으로
-  if (path === "/auth" || path.startsWith("/auth/") || path === "/account" || path.startsWith("/account/")) {
+  // (2026-11-15) 템플릿의 가짜 로그인·계정 화면 → 쇼핑 화면으로
+  // (2026-11-30) /account(내 계정: 로그아웃·탈퇴)는 진짜 화면이라 열어 둠 — 앱스토어 5.1.1(v) 탈퇴 필수
+  //   /account/addresses·orders·settings 는 아직 템플릿이라 계속 막음
+  if (path === "/auth" || path.startsWith("/auth/") || path.startsWith("/account/")) {
     const to = request.nextUrl.clone()
     to.pathname = "/shop"
     to.search = ""

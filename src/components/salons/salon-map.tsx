@@ -655,11 +655,8 @@ export function SalonMap() {
               </a>
             )}
 
-            {selected.salon.is_demo ? (
-              <PartnerCta kind="salon" className="mb-4" />
-            ) : (
-              <SalonBooking salonId={selected.salon.id} salonName={selected.salon.name} styles={selected.styles} />
-            )}
+            <SalonBooking salonId={selected.salon.id} salonName={selected.salon.name} styles={selected.styles} demo={!!selected.salon.is_demo} />
+            {!!selected.salon.is_demo && <PartnerCta kind="salon" className="mb-4" />}
 
             <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold">
               <Scissors className="h-4 w-4" /> {L("헤어스타일", "Hairstyles")} {selected.styles.length}

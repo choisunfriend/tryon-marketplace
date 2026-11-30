@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { Search, User, Menu, Heart, ChevronDown } from "lucide-react"
+import { Search, User, Menu, Heart, ChevronDown, LogOut } from "lucide-react"
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet"
 import { SearchModal } from "@/components/search/search-modal"
 import { cn } from "@/lib/utils"
@@ -33,6 +33,13 @@ export function Header({ categories = [] }: HeaderProps) {
   const [expandedCategory, setExpandedCategory] = useState<string | null>(null)
   const me = useCustomer((s) => s.me)
   const requireLogin = useRequireLogin()
+  const logout = useCustomer((s) => s.logout)
+  // (2026-11-30) 쇼핑몰 어디서나 로그아웃 — 위쪽 아이콘 옆 · 왼쪽 메뉴 맨 아래
+  const doLogout = async () => {
+    setMobileMenuOpen(false)
+    await logout()
+    router.push("/shop")
+  }
   const router = useRouter()
 
 
@@ -129,6 +136,23 @@ export function Header({ categories = [] }: HeaderProps) {
                   </div>
                 </div>
               ))}
+              {/* (2026-11-30) 내 계정 · 로그인/로그아웃 */}
+              <div className="my-4 border-t" />
+              {me?.kind === "member" ? (
+                <>
+                  <p className="mb-1 truncate text-xs text-muted-foreground">{me.displayName || me.email || ""}</p>
+                  <Link href="/account" className="py-2.5 text-sm font-medium" onClick={() => setMobileMenuOpen(false)}>
+                    {L("내 계정", "My Account")}
+                  </Link>
+                  <button type="button" onClick={() => void doLogout()} className="flex items-center gap-2 py-2.5 text-left text-sm font-medium text-muted-foreground hover:text-foreground">
+                    <LogOut className="h-4 w-4" /> {L("로그아웃", "Sign out")}
+                  </button>
+                </>
+              ) : (
+                <button type="button" onClick={() => { setMobileMenuOpen(false); requireLogin() }} className="py-2.5 text-left text-sm font-medium">
+                  {tCommon("signIn")}
+                </button>
+              )}
             </nav>
           </SheetContent>
         </Sheet>
@@ -183,6 +207,17 @@ export function Header({ categories = [] }: HeaderProps) {
               <User className="h-5 w-5" />
             )}
           </button>
+          {me?.kind === "member" && (
+            <button
+              type="button"
+              onClick={() => void doLogout()}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+              aria-label={L("로그아웃", "Sign out")}
+              title={L("로그아웃", "Sign out")}
+            >
+              <LogOut className="h-5 w-5" />
+            </button>
+          )}
           {/* 장바구니는 결제를 붙일 때 다시 켭니다 (2026-11-28 · 지금은 예약만) */}
         </div>
       </div>
