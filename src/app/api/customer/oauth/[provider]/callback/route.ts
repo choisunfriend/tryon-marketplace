@@ -25,6 +25,12 @@ document.getElementById("m").textContent = "이 창을 닫고 쇼핑몰로 돌�
   return new Response(html, { status: 200, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" } })
 }
 
+/* (2026-11-30) 실패 이유를 짧은 코드로 — 화면 오류 문구 옆에 작게 보여서 원인을 바로 알 수 있게 */
+function errCode(e: unknown) {
+  const m = (e instanceof Error ? e.message : String(e)).toLowerCase().replace(/[^a-z0-9_ ]/g, "").trim().replace(/\s+/g, "_")
+  return ("failed_" + m).slice(0, 60)
+}
+
 function toApp(params: Record<string, string>, viaPage = false) {
   const q = new URLSearchParams(params).toString()
   const to = `${appScheme()}://oauth?${q}`
@@ -52,8 +58,9 @@ export async function GET(request: Request, ctx: { params: Promise<{ provider: s
     const idt = await verifyIdToken(provider, idToken, null)
     const ticket = await sign({ idt, chal: st.chal }, 300)
     return send({ ticket })
-  } catch {
-    return send({ error: "failed" })
+  } catch (e) {
+    console.error("[oauth] callback", provider, e instanceof Error ? e.message : String(e))
+    return send({ error: errCode(e) })
   }
 }
 
@@ -78,7 +85,8 @@ export async function POST(request: Request, ctx: { params: Promise<{ provider: 
     } catch { /* 이름 없음 */ }
     const ticket = await sign({ idt, chal: st.chal, ...(name ? { name } : {}) }, 300)
     return send({ ticket })
-  } catch {
-    return send({ error: "failed" })
+  } catch (e) {
+    console.error("[oauth] callback", provider, e instanceof Error ? e.message : String(e))
+    return send({ error: errCode(e) })
   }
 }

@@ -181,7 +181,11 @@ export function LoginPrompt() {
               <p className="text-sm text-destructive">{L("로그인 창이 막혔어요. 브라우저에서 팝업을 허용한 뒤 다시 눌러 주세요.", "The sign-in window was blocked. Allow pop-ups and try again.")}</p>
             )}
             {error && error !== "cancelled" && error !== "popup-blocked" && (
-              <p className="text-sm text-destructive">{L("로그인하지 못했어요. 다시 시도해 주세요.", "Couldn't sign in. Please try again.")}</p>
+              <p className="text-sm text-destructive">
+                {L("로그인하지 못했어요. 다시 시도해 주세요.", "Couldn't sign in. Please try again.")}
+                {/* (2026-11-30) 원인 코드 — 설정 문제를 찾을 때 씀 */}
+                {/^failed_|^exchange_|^no_id_token/.test(error) && <span className="mt-1 block font-mono text-[10px] text-muted-foreground">{error}</span>}
+              </p>
             )}
             <p className="text-xs text-muted-foreground">
               <Link className="underline" href="/policies/privacy">{L("개인정보처리방침", "Privacy Policy")}</Link>

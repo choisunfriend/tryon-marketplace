@@ -101,7 +101,11 @@ export async function exchangeCode(p: Exclude<WebProvider, "apple">, code: strin
   const sec = c.secret()
   if (sec) form.set("client_secret", sec)
   const r = await fetch(c.token, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded;charset=utf-8" }, body: form })
-  const d = (await r.json().catch(() => ({}))) as { id_token?: string }
-  if (!r.ok || !d.id_token) throw new Error("token exchange failed")
+  const d = (await r.json().catch(() => ({}))) as { id_token?: string; error?: string; error_code?: string; error_description?: string }
+  if (!r.ok || !d.id_token) {
+    // (2026-11-30) 원인 남기기 — Cloudflare → Workers → Logs 에서 보임 (비밀값은 안 찍음)
+    console.error("[oauth] token exchange", p, r.status, d.error, d.error_code, d.error_description)
+    throw new Error(!d.id_token && r.ok ? "no_id_token" : `exchange_${d.error || r.status}`)
+  }
   return d.id_token
 }
