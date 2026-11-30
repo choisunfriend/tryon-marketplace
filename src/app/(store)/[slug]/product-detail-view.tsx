@@ -11,6 +11,7 @@ import { RecentlyViewed } from "@/components/products/recently-viewed"
 import { StarRating } from "@/components/products/star-rating"
 import { TrustSignals } from "@/components/products/trust-signals"
 import { ProductShopsMap } from "@/components/salons/product-shops-map"
+import { PartnerCta } from "@/components/partner/partner-links"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { Badge } from "@/components/ui/badge"
@@ -39,6 +40,8 @@ interface ProductDetailViewProps {
   relatedProducts: Product[]
   brand: Brand | null
   categoryAncestors?: Category[]
+  /** (2026-11-30) 샘플 입점사 상품 — 「샘플 상품 · 구매 불가」 + 입점 모집 (모르면 true) */
+  isSample?: boolean
 }
 
 export function ProductDetailView({
@@ -46,6 +49,7 @@ export function ProductDetailView({
   relatedProducts,
   brand,
   categoryAncestors = [],
+  isSample = true,
 }: ProductDetailViewProps) {
   const { L } = useL()
   const [selectedVariantId, setSelectedVariantId] = useState(
@@ -140,9 +144,18 @@ export function ProductDetailView({
     selectedVariant.inventory.quantity > 0 ||
     selectedVariant.inventory.allowBackorder
 
-  // (2026-11-28) 결제는 아직 — 구매하기를 누르면 로그인 확인 후 "곧 열려요" 안내
-  //   결제를 붙일 때: 아래를 장바구니 담기(addToCart/openCart)로 되돌리고 헤더 장바구니를 다시 켬
+  // (2026-11-28) 결제는 아직
+  // (2026-11-30) 샘플 입점사 상품 → 「샘플 상품 · 구매 불가」, 누르면 "샘플이라 결제할 수 없어요"
+  //   실제 입점사 상품 → 「구매하기」, 로그인 확인 후 "온라인 구매는 곧 열려요" (결제(PG)를 붙이기 전까지)
+  //   결제를 붙일 때: 실제 상품 쪽을 장바구니 담기(addToCart/openCart)로 바꾸고 헤더 장바구니를 다시 켬
   function handleAddToCart() {
+    if (isSample) {
+      toast.info(
+        L("현재 제품은 샘플이므로 결제할 수 없습니다.", "This product is a sample, so it can't be purchased."),
+        { description: L("입어 보기는 지금 바로 이용할 수 있어요.", "You can still try it on.") }
+      )
+      return
+    }
     requireLogin(
       () => toast.info(L("온라인 구매는 곧 열려요. 지금은 입어 보기와 미용실 예약을 이용해 주세요.", "Online purchase is coming soon. For now, try it on or book a salon.")),
       L("구매하려면 로그인해 주세요.", "Please sign in to purchase.")
@@ -305,14 +318,16 @@ export function ProductDetailView({
                 <Heart className={`h-4 w-4 ${isWishlisted ? "fill-wishlist text-wishlist" : ""}`} />
               </Button>
             </div>
+            {/* (2026-11-30) 샘플 입점사 상품은 누르기 전에 "샘플·구매 불가"가 보이게, 실제 입점사 상품은 「구매하기」 */}
             <Button
               size="lg"
-              className="w-full sm:flex-1"
+              variant={isSample ? "outline" : "default"}
+              className={isSample ? "w-full border-dashed text-muted-foreground sm:flex-1" : "w-full sm:flex-1"}
               disabled={!inStock}
               onClick={handleAddToCart}
             >
               <ShoppingBag className="mr-2 h-4 w-4" />
-              {inStock ? L("구매하기", "Buy") : L("품절", "Out of Stock")}
+              {!inStock ? L("품절", "Out of Stock") : isSample ? L("샘플 상품 · 구매 불가", "Sample · Not for sale") : L("구매하기", "Buy")}
             </Button>
             {canTryOn && (
               <Button
@@ -327,6 +342,9 @@ export function ProductDetailView({
               </Button>
             )}
           </div>
+
+          {/* (2026-11-30) 샘플 상품일 때만 — 옷가게 입점 모집 */}
+          {isSample && <PartnerCta kind="shop" className="mt-4" />}
 
           {!inStock && (
             <p className="mt-2 text-sm text-destructive">
