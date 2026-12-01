@@ -8,14 +8,19 @@
 
 import { ExternalLink, Store } from "lucide-react"
 import { useL } from "@/i18n/client"
+import { inPartnerApp, postToApp } from "@/lib/app-bridge"
 
 export const SELLER_APPLY_PATH = "/seller/apply"
 export const SELLER_LOGIN_PATH = "/admin-login"
 
 /** 새 창 링크 — 같은 사이트 주소라도 iframe 밖(최상위 창)에서 열리도록 */
+//   (2026-12-01) 판매자 앱 안에서 「판매자 로그인」 → 앱 로그인 창(알림 받을 기기 등록까지 앱이 함)
 export function PartnerLink({ href, children, className }: { href: string; children: React.ReactNode; className?: string }) {
+  const onClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (href === SELLER_LOGIN_PATH && inPartnerApp() && postToApp({ type: "gyeol-partner-login" })) e.preventDefault()
+  }
   return (
-    <a href={href} target="_blank" rel="noopener" className={className}>
+    <a href={href} target="_blank" rel="noopener" className={className} onClick={onClick}>
       {children}
     </a>
   )
