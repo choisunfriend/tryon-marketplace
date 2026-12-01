@@ -9,7 +9,7 @@ import { withLang } from "@/i18n/api"
 import { bi } from "@/i18n/l"
 import { getProductsDb } from "@/lib/products-db"
 import { registerDevice, unregisterDevice } from "@/lib/push"
-import { getAdminSession } from "@/lib/security"
+import { ADMIN_APP_SESSION_SECONDS, createAdminSession, getAdminSession } from "@/lib/security"
 
 const noStore = { "Cache-Control": "no-store" }
 const fail = (error: string, status = 400) => NextResponse.json({ success: false, error }, { status, headers: noStore })
@@ -43,7 +43,15 @@ async function handlePOST(request: Request) {
   } catch {
     return fail(bi("알림 저장소가 없습니다 — migrations/0012_push_devices.sql 을 실행하세요", "Push table missing — run migrations/0012_push_devices.sql"), 503)
   }
-  return NextResponse.json({ success: true }, { headers: noStore })
+  // (2026-12-01) 자동 연장: 앱을 열 때마다 여기로 오므로, 남은 기간이 절반(15일) 아래면 새 30일 토큰을 줌
+  //   → 한 달에 한 번이라도 앱을 열면 다시 로그인할 일이 없음
+  let renewed: string | null = null
+  const left = g.session.exp - Math.floor(Date.now() / 1000)
+  if (left < ADMIN_APP_SESSION_SECONDS / 2) {
+    const { uid, role, sid, slug } = g.session
+    renewed = await createAdminSession({ uid, role, sid, slug } as Parameters<typeof createAdminSession>[0], { app: true }).catch(() => null)
+  }
+  return NextResponse.json({ success: true, ...(renewed ? { token: renewed } : {}) }, { headers: noStore })
 }
 
 async function handleDELETE(request: Request) {
