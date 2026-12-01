@@ -34,7 +34,8 @@ export function corsHeaders(request: Request): Record<string, string> {
   const origin = request.headers.get("origin")
   if (origin && customerOrigins().includes(origin)) {
     h["Access-Control-Allow-Origin"] = origin
-    h["Access-Control-Allow-Headers"] = "Authorization, Content-Type"
+    // (2026-12-01) X-Gyeol-Lang 추가 — 앱(native-auth.js)이 보내는데 허용 목록에 없어 iOS(WKWebView)가 CORS 로 막음
+    h["Access-Control-Allow-Headers"] = "Authorization, Content-Type, X-Gyeol-Lang"
     h["Access-Control-Allow-Methods"] = "GET, POST, PATCH, PUT, DELETE, OPTIONS"
     h["Access-Control-Max-Age"] = "600"
   }
