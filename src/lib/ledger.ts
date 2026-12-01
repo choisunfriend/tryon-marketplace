@@ -1,6 +1,8 @@
 import type { D1Database } from "@/lib/products-db"
 import { bi } from "@/i18n/l"
 import { activeProvider, type PayoutStore } from "@/lib/payouts"
+import { pushToStore } from "@/lib/push"
+import { formatMinor } from "@/lib/countries"
 
 // ============================================================================
 // (2026-11-01) 정산 장부 · 지급
@@ -50,6 +52,13 @@ export async function recordSale(db: D1Database, i: { storeId: string; grossMino
       memo: bi(`수수료 ${(s.commission_rate * 100).toFixed(1)}%`, `Commission ${(s.commission_rate * 100).toFixed(1)}%`),
     })
   }
+  // (2026-12-01) 판매 발생 → 판매자 앱 푸시 (FCM 설정 전이거나 실패해도 판매 기록은 그대로)
+  const amount = formatMinor(i.grossMinor, s.currency)
+  await pushToStore(db, s.id, {
+    title: "새 판매 · New sale",
+    body: `${amount}${i.memo ? ` · ${i.memo}` : ""} (주문 ${i.orderRef})`,
+    data: { kind: "sale", orderRef: i.orderRef },
+  })
 }
 
 // 환불: -환불액, +돌려줄 수수료
