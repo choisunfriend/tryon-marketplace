@@ -9,7 +9,8 @@
 // 앱 주소를 바꾸면 NEXT_PUBLIC_APP_ORIGINS(공백 구분)를 설정하세요.
 // ============================================================================
 
-const DEFAULT_APP_ORIGINS = ["https://choisunfriend.github.io", "capacitor://localhost"]
+// (2026-12-01) https://localhost = 안드로이드 APK(Capacitor) — 빠져 있어서 안드로이드 앱에서 「입어 보기」가 안 보였음
+const DEFAULT_APP_ORIGINS = ["https://choisunfriend.github.io", "capacitor://localhost", "https://localhost"]
 
 function allowedOrigins(): string[] {
   const raw = process.env.NEXT_PUBLIC_APP_ORIGINS ?? ""
@@ -71,6 +72,23 @@ export function postToApp(message: unknown): boolean {
   } catch {
     return false
   }
+}
+
+// (2026-12-01) 판매자 앱(Stylepeek Partner) 안인지 — 앱이 iframe 에 { type: "gyeol-partner-app" } 을 보내 알려 줌
+//   판매자 앱 안에서는 「판매자 로그인」을 누르면 새 창 대신 앱의 로그인 창을 엶(gyeol-partner-login)
+let partnerApp = false
+if (typeof window !== "undefined") {
+  window.addEventListener("message", (e: MessageEvent) => {
+    if (e.source !== window.parent || !allowedOrigins().includes(e.origin)) return
+    const d = e.data as { type?: unknown } | null
+    if (d && typeof d === "object" && d.type === "gyeol-partner-app") {
+      partnerApp = true
+      if (!helloOrigin) helloOrigin = e.origin
+    }
+  })
+}
+export function inPartnerApp(): boolean {
+  return partnerApp && parentAppOrigin() !== null
 }
 
 /** 앱스토어 앱(capacitor) 안에서 열렸는지 — 네이티브 로그인 버튼을 보일지 정할 때 */
