@@ -3,6 +3,7 @@ import { Separator } from "@/components/ui/separator"
 import { siteConfig } from "@/lib/config"
 import { useL } from "@/i18n/use-l"
 import { PartnerLink, SELLER_APPLY_PATH, SELLER_LOGIN_PATH } from "@/components/partner/partner-links"
+import { BIZ, BROKER } from "@/lib/policy-text"
 
 function IconTwitter({ className }: { className?: string }) {
   return (
@@ -151,6 +152,18 @@ export function Footer() {
         </div>
 
         <Separator className="my-8" />
+
+        {/* (2026-12-01) 사업자 정보 · 통신판매중개자 고지(전자상거래법 제10·20조) — 무신사 등처럼 맨 아래.
+            예전엔 앱 표지에 있었는데 표지를 정리하면서 빠졌음 → 쇼핑몰 아래로 옮김 (앱 사용 설명서 맨 아래에도 있음) */}
+        <div className="mb-6 space-y-2 text-xs leading-relaxed text-muted-foreground">
+          <p>{L(...BIZ)}</p>
+          <p>{L(...BROKER)}</p>
+          <p>
+            <Link href="/policies/privacy" className="font-semibold underline-offset-2 hover:underline">{L("개인정보 처리방침", "Privacy Policy")}</Link>
+            {" · "}
+            <Link href="/policies/terms" className="underline-offset-2 hover:underline">{L("이용약관", "Terms of Service")}</Link>
+          </p>
+        </div>
 
         <div className="flex flex-col-reverse gap-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-xs text-muted-foreground">
