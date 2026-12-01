@@ -106,8 +106,30 @@ export async function middleware(request: NextRequest) {
   return rememberLang(await route(request, lang), lang)
 }
 
+// (2026-12-01) 판매자 앱(360shot APK · capacitor) → 관리자·판매자 API 를 Bearer 로 부름 — 앱 주소에만 CORS 허락
+//   쿠키는 절대 안 받음(Allow-Credentials 없음) → 웹 관리자 화면의 쿠키 세션은 다른 출처에서 못 씀
+function partnerApiCors(request: NextRequest): NextResponse | null {
+  const path = request.nextUrl.pathname
+  if (!path.startsWith("/api/admin/") && !path.startsWith("/api/seller/")) return null
+  const origin = request.headers.get("origin")
+  const allowed = !!origin && nativeFrameAncestors().includes(origin)
+  const headers: Record<string, string> = { Vary: "Origin" }
+  if (allowed) {
+    headers["Access-Control-Allow-Origin"] = origin!
+    headers["Access-Control-Allow-Headers"] = "Authorization, Content-Type, X-Gyeol-Lang"
+    headers["Access-Control-Allow-Methods"] = "GET, POST, PATCH, PUT, DELETE, OPTIONS"
+    headers["Access-Control-Max-Age"] = "600"
+  }
+  if (request.method === "OPTIONS") return new NextResponse(null, { status: allowed ? 204 : 403, headers })
+  const res = NextResponse.next()
+  for (const [k, v] of Object.entries(headers)) res.headers.set(k, v)
+  return res
+}
+
 async function route(request: NextRequest, lang: Locale | null): Promise<NextResponse> {
   const path = request.nextUrl.pathname
+  const api = partnerApiCors(request)
+  if (api) return api
   const admin = isAdminPath(path)
 
   // (2026-11-15) 템플릿의 가짜 로그인·계정 화면 → 쇼핑 화면으로
@@ -124,7 +146,8 @@ async function route(request: NextRequest, lang: Locale | null): Promise<NextRes
 
   if (admin) {
     if (path !== "/admin-login") {
-      const session = await verifyAdminSession(request.cookies.get(ADMIN_COOKIE)?.value)
+      const s0 = await verifyAdminSession(request.cookies.get(ADMIN_COOKIE)?.value)
+      const session = s0 && !s0.app ? s0 : null // 앱 세션(Bearer 용)은 화면 쿠키로 못 씀
       if (!session) {
         const url = request.nextUrl.clone()
         url.pathname = "/admin-login"
@@ -152,6 +175,9 @@ export const config = {
   matcher: [
     // API·정적 파일·Next 내부 경로는 빼고 모든 화면에 적용
     "/((?!api/|_next/static|_next/image|favicon.ico|images|robots.txt|sitemap.xml|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico|txt|xml)$).*)",
+    // (2026-12-01) 판매자 앱 CORS (partnerApiCors)
+    "/api/admin/:path*",
+    "/api/seller/:path*",
   ],
 }
 

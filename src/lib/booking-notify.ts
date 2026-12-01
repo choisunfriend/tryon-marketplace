@@ -8,6 +8,7 @@
 // ============================================================================
 import type { D1Database } from "@/lib/products-db"
 import { notifySalon, type BookingRow } from "@/lib/bookings-db"
+import { pushToStore } from "@/lib/push"
 
 export async function onNewBooking(db: D1Database, b: BookingRow, salon: { name: string; store_id: string }, adminUrl: string): Promise<void> {
   try {
@@ -15,5 +16,28 @@ export async function onNewBooking(db: D1Database, b: BookingRow, salon: { name:
   } catch {
     /* 알림 실패는 무시 */
   }
-  // TODO(미용실 앱): 푸시 알림
+  // (2026-12-01) 판매자 앱 푸시 (src/lib/push.ts — FCM 설정 전이면 아무것도 안 함)
+  await pushToStore(db, salon.store_id, {
+    title: `새 예약 · ${salon.name}`,
+    body: `${b.date} ${b.time}${b.style_name ? ` · ${b.style_name}` : ""}${b.customer_name ? ` · ${b.customer_name}` : ""}`,
+    data: { kind: "booking", bookingId: b.id, date: b.date },
+  })
+}
+
+/** (2026-12-01) 손님이 예약을 취소했을 때 — 그 미용실 입점사에 푸시 */
+export async function onBookingCancelled(db: D1Database, bookingId: string): Promise<void> {
+  try {
+    const r = await db
+      .prepare(`SELECT b.date, b.time, b.style_name, sa.name AS salon_name, sa.store_id FROM salon_bookings b JOIN salons sa ON sa.id = b.salon_id WHERE b.id = ?`)
+      .bind(bookingId)
+      .first<{ date: string; time: string; style_name: string | null; salon_name: string; store_id: string }>()
+    if (!r) return
+    await pushToStore(db, r.store_id, {
+      title: `예약 취소 · ${r.salon_name}`,
+      body: `${r.date} ${r.time}${r.style_name ? ` · ${r.style_name}` : ""} 예약을 손님이 취소했어요.`,
+      data: { kind: "booking-cancel", bookingId, date: r.date },
+    })
+  } catch {
+    /* 알림 실패는 무시 */
+  }
 }

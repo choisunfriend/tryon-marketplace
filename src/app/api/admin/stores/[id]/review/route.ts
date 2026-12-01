@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { fail, noStore, requireAdmin } from "@/lib/admin-guard"
 import { reviewStore } from "@/lib/stores-db"
+import { pushToStore } from "@/lib/push"
 import { withLang } from "@/i18n/api"
 import { bi } from "@/i18n/l"
 
@@ -26,6 +27,10 @@ async function handlePOST(request: Request, ctx: Ctx) {
   if (decision === "reject" && !note) return fail(bi("거절 사유를 적어 주세요 (신청자에게 보입니다)", "Please write a reason for rejecting (the applicant will see it)"))
   const store = await reviewStore(g.db, id, decision, note)
   if (!store) return fail(bi("심사할 수 있는 신청이 아닙니다 (이미 처리됨)", "This application can't be reviewed (already handled)"), 409)
+  // (2026-12-01) 판매자 앱으로 결과 알림 (앱 없거나 FCM 설정 전이면 그냥 넘어감)
+  await pushToStore(g.db, store.id, decision === "approve"
+    ? { title: "입점 승인 · Approved", body: `${store.name} 입점이 승인되었습니다. 이제 로그인해 미용실·상품을 올릴 수 있어요. / Your store is approved.`, data: { kind: "review", decision } }
+    : { title: "입점 신청 결과 · Application result", body: `${store.name} 입점이 승인되지 않았습니다${note ? ` — ${note}` : ""}`, data: { kind: "review", decision } })
   return NextResponse.json({ success: true, store }, { headers: noStore })
 }
 

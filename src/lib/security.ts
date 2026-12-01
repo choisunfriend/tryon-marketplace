@@ -12,6 +12,8 @@
 
 export const ADMIN_COOKIE = "admin_session"
 export const ADMIN_SESSION_SECONDS = 8 * 60 * 60 // 8시간
+// (2026-12-01) 판매자 앱(APK) 로그인 — 쿠키 대신 "Authorization: Bearer" 로 보내는 앱 전용 세션 · 30일
+export const ADMIN_APP_SESSION_SECONDS = 30 * 24 * 60 * 60
 
 // Today's Stylepeek 앱이 실제로 열리는 주소 (마켓플레이스를 iframe 으로 띄우고, 3D 파일을 받아 가는 곳)
 export const DEFAULT_APP_ORIGINS = ["https://choisunfriend.github.io"]
@@ -72,6 +74,7 @@ export interface AdminSession {
   sid: string | null // 입점사 id (platform 은 null)
   slug: string | null // 입점사 slug (R2 폴더 앞머리 확인용)
   exp: number
+  app?: boolean // (2026-12-01) 판매자 앱 세션(Bearer) — 쿠키로는 못 씀
 }
 
 function b64urlEncode(text: string): string {
@@ -88,13 +91,15 @@ function b64urlDecode(text: string): string {
 }
 
 export async function createAdminSession(
-  who: Omit<AdminSession, "exp">
+  who: Omit<AdminSession, "exp" | "app">,
+  opts: { app?: boolean } = {}
 ): Promise<string | null> {
   const secret = sessionSecret()
   if (!secret) return null
-  const payload: AdminSession & { n: string } = {
+  const payload: AdminSession & { n: string; a?: 1 } = {
     ...who,
-    exp: Math.floor(Date.now() / 1000) + ADMIN_SESSION_SECONDS,
+    ...(opts.app ? { a: 1 as const } : {}),
+    exp: Math.floor(Date.now() / 1000) + (opts.app ? ADMIN_APP_SESSION_SECONDS : ADMIN_SESSION_SECONDS),
     n: toHex(crypto.getRandomValues(new Uint8Array(12)).buffer),
   }
   const body = b64urlEncode(JSON.stringify(payload))
@@ -110,12 +115,13 @@ export async function verifyAdminSession(token: string | undefined | null): Prom
   if (!/^[A-Za-z0-9_-]+$/.test(body) || !/^[0-9a-f]{64}$/.test(sig)) return null
   if (!(await safeEqual(sig, await hmac(secret, body)))) return null
   try {
-    const p = JSON.parse(b64urlDecode(body)) as Partial<AdminSession>
+    const p = JSON.parse(b64urlDecode(body)) as Partial<AdminSession> & { a?: number }
     if (typeof p.exp !== "number" || p.exp < Math.floor(Date.now() / 1000)) return null
     if (typeof p.uid !== "string") return null
-    if (p.role === "platform") return { uid: p.uid, role: "platform", sid: null, slug: null, exp: p.exp }
+    const app = p.a === 1
+    if (p.role === "platform") return { uid: p.uid, role: "platform", sid: null, slug: null, exp: p.exp, app }
     if ((p.role === "owner" || p.role === "staff") && typeof p.sid === "string" && typeof p.slug === "string") {
-      return { uid: p.uid, role: p.role, sid: p.sid, slug: p.slug, exp: p.exp }
+      return { uid: p.uid, role: p.role, sid: p.sid, slug: p.slug, exp: p.exp, app }
     }
     return null
   } catch {
@@ -169,8 +175,24 @@ export function readCookie(request: Request, name: string): string | null {
   return null
 }
 
+// (2026-12-01) 판매자 앱은 "Authorization: Bearer <세션>" — 쿠키 세션과 앱 세션은 서로 바꿔 쓸 수 없음
+export function bearerAdminToken(request: Request): string | null {
+  const m = /^Bearer\s+([A-Za-z0-9_-]+\.[0-9a-f]{64})$/.exec(request.headers.get("authorization") ?? "")
+  return m ? m[1] : null
+}
+
 export async function getAdminSession(request: Request): Promise<AdminSession | null> {
-  return verifyAdminSession(readCookie(request, ADMIN_COOKIE))
+  const cookie = readCookie(request, ADMIN_COOKIE)
+  if (cookie) {
+    const s = await verifyAdminSession(cookie)
+    if (s && !s.app) return s
+  }
+  const bearer = bearerAdminToken(request)
+  if (bearer) {
+    const s = await verifyAdminSession(bearer)
+    if (s && s.app) return s
+  }
+  return null
 }
 
 export async function isAdminRequest(request: Request): Promise<boolean> {
@@ -191,6 +213,9 @@ export function folderHasStorePrefix(session: AdminSession, folder: string): boo
 
 // 쓰기 요청(POST 등)은 이 사이트 화면에서 보낸 것만 받음 (CSRF 방지)
 export function isSameOriginWrite(request: Request): boolean {
+  // (2026-12-01) 판매자 앱(Bearer 세션)은 쿠키를 안 쓰므로 CSRF 대상이 아님 — 출처 확인 생략
+  //   (다른 사이트는 Authorization 헤더를 몰래 붙일 수 없고, 붙이려면 CORS 허락이 필요 — middleware 가 앱 주소만 허락)
+  if (bearerAdminToken(request) && !readCookie(request, ADMIN_COOKIE)) return true
   const site = request.headers.get("sec-fetch-site")
   if (site && site !== "same-origin") return false
   const origin = request.headers.get("origin")
