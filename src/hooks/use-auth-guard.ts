@@ -8,7 +8,9 @@ import { useLoginPrompt } from "@/components/auth/login-prompt"
 
 export function useAuthGuard() {
   const me = useCustomer((s) => s.me)
-  const ready = useCustomer((s) => s.ready)
+  const token = useCustomer((s) => s.token)
+  // (2026-12-01) 토큰은 받았는데 /me 확인 중이면 아직 모름 → 로그인 창을 띄우지 않음
+  const ready = useCustomer((s) => s.ready) && !(token && !me)
   const show = useLoginPrompt((s) => s.show)
   const router = useRouter()
   const isAuthenticated = me?.kind === "member"

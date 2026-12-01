@@ -43,8 +43,20 @@ export function useRequireLogin() {
   const me = useCustomer((s) => s.me)
   const show = useLoginPrompt((s) => s.show)
   return (then?: () => void, reason?: string) => {
-    if (me?.kind === "member") then?.()
-    else show(reason ?? null, then ?? null)
+    if (me?.kind === "member") { then?.(); return }
+    // (2026-12-01) 이미 로그인했는데 로그인 창이 또 뜨던 것 — 지도(iframe)가 새로 열리면 앱에게 토큰을 받아
+    //   /me 를 확인하는 동안(잠깐) me 가 비어 있음 → 그 사이에 누르면 로그인 창이 떴음
+    //   → 확인이 끝날 때까지(최대 5초) 기다렸다가 그래도 로그인 안 돼 있을 때만 창을 띄움
+    const settled = (s: ReturnType<typeof useCustomer.getState>) => s.ready && !(s.token && !s.me)
+    const decide = () => {
+      if (useCustomer.getState().me?.kind === "member") then?.()
+      else show(reason ?? null, then ?? null)
+    }
+    if (settled(useCustomer.getState())) { decide(); return }
+    let done = false
+    const finish = () => { if (done) return; done = true; off(); clearTimeout(timer); decide() }
+    const off = useCustomer.subscribe((s) => { if (settled(s)) finish() })
+    const timer = setTimeout(finish, 5000)
   }
 }
 

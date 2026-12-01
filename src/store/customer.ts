@@ -178,7 +178,8 @@ export function wireCustomerBridge(): () => void {
   if (!inNativeApp()) { const t0 = webLoad(); if (t0) void useCustomer.getState().setToken(t0) }
   // 앱 안이면 물어보고, 1.5초 안에 답이 없으면(예전 앱) 로그인 안 된 것으로
   const asked = postToApp({ type: "gyeol-auth-get" })
-  setTimeout(() => { if (!useCustomer.getState().ready) useCustomer.setState({ ready: true }) }, asked ? 1500 : 0)
+  // (2026-12-01) 앱이 토큰을 이미 보냈으면(/me 확인 중) 기다림 — 여기서 ready 로 만들면 잠깐 "로그인 안 됨"으로 보여 로그인 창이 떴음
+  setTimeout(() => { const st = useCustomer.getState(); if (!st.ready && !st.token) useCustomer.setState({ ready: true }) }, asked ? 1500 : 0)
   return () => {
     window.removeEventListener("message", onMessage)
     wired = false
