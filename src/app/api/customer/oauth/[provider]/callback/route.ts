@@ -50,7 +50,9 @@ export async function GET(request: Request, ctx: { params: Promise<{ provider: s
   if (!isWebProvider(provider) || provider === "apple") return new Response("Not found", { status: 404 })
   const st = await unsign<{ p: string; chal: string; lang: string; web?: boolean; rid?: string }>(url.searchParams.get("state") ?? "")
   if (!st || st.p !== provider) return toWeb(url.origin, { error: "expired" })
-  const send = async (q: Record<string, string>) => { if (st.web) { await keep(st.rid, q); return toWeb(url.origin, q) } return toApp(q) }
+  // (2026-12-01) 아이폰 사파리 창(SFSafariViewController)은 카카오 「Continue」 뒤 302 로 앱 주소(com.ylcompany.stylepeek://)를 열지 않고
+  //   그냥 멈춰서 카카오 화면이 다시 보였음(Continue 를 눌러도 계속 제자리) → 애플처럼 페이지에서 열고, 안 되면 「앱으로 돌아가기」 버튼
+  const send = async (q: Record<string, string>) => { if (st.web) { await keep(st.rid, q); return toWeb(url.origin, q) } return toApp(q, true) }
   const code = url.searchParams.get("code")
   if (!code) return send({ error: url.searchParams.get("error") === "access_denied" ? "cancelled" : "failed" })
   try {
