@@ -11,6 +11,7 @@ import type {
   ProductGender,
   ProductBodyPart,
 } from "@/types"
+import { productIdsForVisitor } from "@/lib/visitor-country"
 
 const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_BASE_URL ??
@@ -787,6 +788,14 @@ function paginate<T>(
 // Repository
 // ============================================================================
 
+// (2026-12-02) 목록용 상품 — 접속 국가 입점사 것만(나라를 모르면 전체). 상세(getBySlug·getById)는 거르지 않음
+async function listableProducts(allCountries?: boolean): Promise<Product[]> {
+  const products = await fetchProducts()
+  if (allCountries) return products
+  const ids = await productIdsForVisitor()
+  return ids ? products.filter((p) => ids.has(p.id)) : products
+}
+
 export const jsonProductRepository:
   ProductRepository = {
 
@@ -800,7 +809,7 @@ export const jsonProductRepository:
     pagination
   ) {
     const products =
-      await fetchProducts()
+      await listableProducts(filters?.allCountries)
 
     let result =
       applyFilters(
@@ -865,7 +874,7 @@ export const jsonProductRepository:
     limit = 4
   ) {
     const products =
-      await fetchProducts()
+      await listableProducts()
 
     return products
       .filter(
@@ -888,7 +897,7 @@ export const jsonProductRepository:
     pagination
   ) {
     const products =
-      await fetchProducts()
+      await listableProducts()
 
     const categoryProducts =
       products.filter(
@@ -920,7 +929,7 @@ export const jsonProductRepository:
     pagination
   ) {
     const products =
-      await fetchProducts()
+      await listableProducts()
 
     const filtered =
       applyFilters(

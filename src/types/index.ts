@@ -443,6 +443,8 @@ export interface ProductFilters {
   inStock?: boolean
   search?: string
   tags?: string[]
+  /** (2026-12-02) 접속 국가로 거르지 않고 전체 — 사이트맵용 */
+  allCountries?: boolean
 }
 
 // ============================================================================

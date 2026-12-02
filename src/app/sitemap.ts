@@ -27,7 +27,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Fetch all dynamic content from the repository layer so swapping
   // backends (CMS, DB, API) doesn't break the sitemap.
   const [productsResult, categories, brands] = await Promise.all([
-    productRepository.list(undefined, undefined, { page: 1, limit: 10_000 }),
+    productRepository.list({ allCountries: true }, undefined, { page: 1, limit: 10_000 }),
     categoryRepository.list(),
     brandRepository.list(),
   ])
