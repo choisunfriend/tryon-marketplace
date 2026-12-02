@@ -174,6 +174,17 @@ export function wireCustomerBridge(): () => void {
     }
   }
   window.addEventListener("message", onMessage)
+  // (2026-12-03) 앱 안이면 쇼핑몰·지도에서 쓰는 중이라고 앱에 알림(최대 30초에 한 번) → 앱의 「10분 미사용 로그아웃」 시계를 늦춤
+  //   iframe 안 터치는 앱에서 보이지 않기 때문. 판매자 앱: 쇼핑몰·앱 어디서 쓰든 둘 다 로그인 유지 · 손님 앱: 쇼핑몰 로그인 유지
+  let lastPing = 0
+  const onActivity = () => {
+    const n = Date.now()
+    if (n - lastPing < 30000) return
+    lastPing = n
+    postToApp({ type: "gyeol-activity" })
+  }
+  const actEvents = ["pointerdown", "keydown", "touchstart", "wheel", "scroll"] as const
+  actEvents.forEach((ev) => window.addEventListener(ev, onActivity, { capture: true, passive: true }))
   // 앱 밖: 지난번 웹 로그인 토큰
   if (!inNativeApp()) { const t0 = webLoad(); if (t0) void useCustomer.getState().setToken(t0) }
   // 앱 안이면 물어보고, 1.5초 안에 답이 없으면(예전 앱) 로그인 안 된 것으로
@@ -182,6 +193,7 @@ export function wireCustomerBridge(): () => void {
   setTimeout(() => { const st = useCustomer.getState(); if (!st.ready && !st.token) useCustomer.setState({ ready: true }) }, asked ? 1500 : 0)
   return () => {
     window.removeEventListener("message", onMessage)
+    actEvents.forEach((ev) => window.removeEventListener(ev, onActivity, { capture: true }))
     wired = false
   }
 }
