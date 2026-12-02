@@ -92,9 +92,15 @@ export function inPartnerApp(): boolean {
 }
 
 /** 앱스토어 앱(capacitor) 안에서 열렸는지 — 네이티브 로그인 버튼을 보일지 정할 때 */
+// (2026-12-02) 안드로이드 손님 앱(https://localhost)도 네이티브 — 구글은 앱 안 iframe 로그인을 막으므로 앱이 브라우저로 로그인(native-auth.js)
+//   판매자 앱도 https://localhost 지만 gyeol-partner-app 으로 알려 오므로 제외(손님 로그인 기능 없음)
+function isNativeOrigin(o: string | null): boolean {
+  if (!o) return false
+  if (o.startsWith("capacitor://")) return true
+  return o === "https://localhost" && !partnerApp
+}
 export function inNativeApp(): boolean {
-  const o = parentAppOrigin()
-  return !!o && o.startsWith("capacitor://")
+  return isNativeOrigin(parentAppOrigin())
 }
 
 /**
@@ -109,7 +115,7 @@ export type AppLocation = { lat: number; lng: number } | "unsupported" | "denied
 export function requestAppLocation(ackMs = 1200, totalMs = 30000): Promise<AppLocation> {
   if (typeof window === "undefined") return Promise.resolve("unsupported")
   const origin = parentAppOrigin()
-  if (!origin || !origin.startsWith("capacitor://")) return Promise.resolve("unsupported")
+  if (!origin || !isNativeOrigin(origin)) return Promise.resolve("unsupported")
   const id = Math.random().toString(36).slice(2)
   return new Promise((resolve) => {
     let acked = false
