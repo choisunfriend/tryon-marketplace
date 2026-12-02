@@ -1,5 +1,6 @@
 "use client"
 
+import { CoverPhotoField } from "@/components/admin/cover-photo-field"
 import { FormEvent, useCallback, useEffect, useState } from "react"
 import { PageHeader } from "@/components/ui/page-header"
 import { LocationPicker } from "@/components/salons/location-picker"
@@ -222,6 +223,23 @@ export default function AdminShopsPage() {
               {L("이름", "Name")}
               <input className={input} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} maxLength={80} required />
             </label>
+            {/* (2026-12-02) 지도 표시 여부 — 켜면 손님 지도에 매장이 뜨고, 대표 사진을 넣을 수 있음 */}
+            <label className="flex items-start gap-3 rounded-md border bg-amber-50/60 p-3 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-5 w-5 shrink-0"
+                checked={form.status === "active"}
+                onChange={(e) => setForm({ ...form, status: e.target.checked ? "active" : "hidden" })}
+              />
+              <span>
+                <b>{L("손님 지도에 매장 표시", "Show this shop on the customer map")}</b>
+                <span className="block text-xs text-muted-foreground">
+                  {form.status === "active"
+                    ? L("손님이 지도에서 매장을 찾고, 매장의 상품을 3D로 입어 볼 수 있어요. 아래에 대표 사진을 넣어 주세요.", "Customers can find your shop on the map and try on its items in 3D. Add a cover photo below.")
+                    : L("지도에는 안 보여요. 상품은 쇼핑몰에 그대로 보여요.", "Not shown on the map. Your products still appear in the shop.")}
+                </span>
+              </span>
+            </label>
             <label className="block text-sm">
               {L("주소", "Address")}
               <div className="flex gap-2">
@@ -234,13 +252,6 @@ export default function AdminShopsPage() {
                 {L("전화", "Phone")}
                 <input className={input} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} maxLength={40} />
               </label>
-              <label className="block text-sm">
-                {L("상태", "Status")}
-                <select className={input} value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as "active" | "hidden" })}>
-                  <option value="active">{L("지도에 보임", "On the map")}</option>
-                  <option value="hidden">{L("숨김", "Hidden")}</option>
-                </select>
-              </label>
             </div>
             <label className="block text-sm">
               {L("영업시간", "Hours")}
@@ -250,10 +261,9 @@ export default function AdminShopsPage() {
               {L("매장 링크 (https · 지도·인스타 등)", "Shop link (https · maps, Instagram …)")}
               <input className={input} value={form.link_url} onChange={(e) => setForm({ ...form, link_url: e.target.value })} placeholder="https://…" />
             </label>
-            <label className="block text-sm">
-              {L("대표 사진 주소 (https 또는 /api/assets/…)", "Cover photo URL (https or /api/assets/…)")}
-              <input className={input} value={form.cover_url} onChange={(e) => setForm({ ...form, cover_url: e.target.value })} />
-            </label>
+            {form.status === "active" && (
+              <CoverPhotoField kind="shop" value={form.cover_url} onChange={(url) => setForm((f) => ({ ...f, cover_url: url }))} inputClassName={input} />
+            )}
             <label className="block text-sm">
               {L("소개", "About")}
               <textarea className={input} rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} maxLength={1000} />

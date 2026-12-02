@@ -1,5 +1,6 @@
 "use client"
 
+import { CoverPhotoField } from "@/components/admin/cover-photo-field"
 import { FormEvent, useCallback, useEffect, useState } from "react"
 import { PageHeader } from "@/components/ui/page-header"
 import { LocationPicker } from "@/components/salons/location-picker"
@@ -366,10 +367,7 @@ export default function AdminSalonsPage() {
               {L("예약 링크 (https)", "Booking link (https)")}
               <input className={input} value={form.booking_url} onChange={(e) => setForm({ ...form, booking_url: e.target.value })} placeholder="https://booking.naver.com/…" />
             </label>
-            <label className="block text-sm">
-              {L("대표 사진 주소 (https 또는 /api/assets/…)", "Cover photo URL (https or /api/assets/…)")}
-              <input className={input} value={form.cover_url} onChange={(e) => setForm({ ...form, cover_url: e.target.value })} />
-            </label>
+            <CoverPhotoField kind="salon" value={form.cover_url} onChange={(url) => setForm((f) => ({ ...f, cover_url: url }))} inputClassName={input} />
             <label className="block text-sm">
               {L("소개", "About")}
               <textarea className={input} rows={3} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} maxLength={1000} />

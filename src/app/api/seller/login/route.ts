@@ -70,10 +70,26 @@ async function handlePOST(request: Request) {
     who = { uid: user.id, role: user.role, sid: store.id, slug: store.slug }
   }
 
+  // (2026-12-02) 업종 — 앱 첫 화면에 미용실 기능(헤어스타일 만들기·예약)·옷가게 기능(판매·상품)을 나눠 보여 줌
+  //   등록한 미용실·매장이 아직 없으면(심사 중 등) 둘 다 false → 앱이 둘 다 보여 줌
+  const kinds = { salon: false, shop: false }
+  if (who.sid) {
+    const has = async (table: string) => {
+      try {
+        const r = await db.prepare(`SELECT 1 AS x FROM ${table} WHERE store_id = ? LIMIT 1`).bind(who.sid).first<{ x: number }>()
+        return !!r
+      } catch { return false }
+    }
+    kinds.salon = await has("salons")
+    kinds.shop = await has("shops")
+  } else {
+    kinds.salon = kinds.shop = true   // 플랫폼 운영자
+  }
+
   const token = await createAdminSession(who, { app: true })
   if (!token) return fail(bi("세션 키 설정 오류", "Session key configuration error"), 503)
   await touchLogin(db, user.id).catch(() => {})
-  return NextResponse.json({ success: true, token, role: who.role, status }, { headers: noStore })
+  return NextResponse.json({ success: true, token, role: who.role, status, kinds }, { headers: noStore })
 }
 
 export const POST = withLang(handlePOST)
