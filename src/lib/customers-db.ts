@@ -337,3 +337,42 @@ export async function addWishlist(db: D1Database, customerId: string, productId:
 export async function removeWishlist(db: D1Database, customerId: string, productId: string): Promise<void> {
   await db.prepare(`DELETE FROM customer_wishlist WHERE customer_id = ? AND product_id = ?`).bind(customerId, productId).run()
 }
+
+// ============================================================================
+// (2026-12-02) 판매자 앱에서 판매자 계정으로 쇼핑·예약 — 판매자(store_users) 한 명당 손님 계정 하나를 짝지음
+//   · 손님 로그인 수단(customer_identities)은 apple·google·kakao 만 허용(CHECK)이라 따로 짝 표를 둠
+//   · 처음이면 정식(member) 손님 계정을 만들고 이름 = 판매자 이메일 앞부분 · 이메일 = 판매자 이메일
+//   · 판매자 계정이 정지되면 seller/customer-session 이 거절하므로 새 세션이 안 나옴
+// ============================================================================
+export async function sellerCustomerSession(
+  db: D1Database,
+  seller: { id: string; email: string },
+  meta: SessionMeta,
+  info: { lang: string | null; country: string | null }
+): Promise<{ customer: Customer; token: string; expiresAt: string; created: boolean }> {
+  await db
+    .prepare(`CREATE TABLE IF NOT EXISTS seller_customers (store_user_id TEXT PRIMARY KEY, customer_id TEXT NOT NULL, created_at TEXT NOT NULL)`)
+    .run()
+  const now = nowIso()
+  const row = await db.prepare(`SELECT customer_id FROM seller_customers WHERE store_user_id = ?`).bind(seller.id).first<{ customer_id: string }>()
+  let target: Customer | null = row ? await getCustomer(db, row.customer_id) : null
+  let created = false
+  if (target && target.disabled) throw new AccountError("account disabled", 403)
+  if (!target) {
+    const id = crypto.randomUUID()
+    const name = seller.email.split("@")[0].slice(0, 40) || null
+    await db
+      .prepare(`INSERT INTO customers (id, kind, display_name, email, lang, country, created_at, updated_at, last_seen_at) VALUES (?, 'member', ?, ?, ?, ?, ?, ?, ?)`)
+      .bind(id, name, seller.email, info.lang, info.country, now, now, now)
+      .run()
+    await db
+      .prepare(`INSERT INTO seller_customers (store_user_id, customer_id, created_at) VALUES (?, ?, ?)
+                ON CONFLICT(store_user_id) DO UPDATE SET customer_id = excluded.customer_id`)
+      .bind(seller.id, id, now)
+      .run()
+    target = (await getCustomer(db, id))!
+    created = true
+  }
+  const s = await createSession(db, target.id, meta)
+  return { customer: target, ...s, created }
+}
