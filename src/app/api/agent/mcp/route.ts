@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server"
 import { getProductsDb } from "@/lib/products-db"
 import {
+  PUBLIC_CLIENT,
   agentFromRequest,
+  agentPublicOn,
+  clientIp,
+  hasAgentKey,
   createTryon,
   getTryon,
   overAgentLimit,
@@ -14,7 +18,8 @@ import {
 // (2026-12-05) 외부 AI 에이전트용 MCP 서버 — POST /api/agent/mcp
 // ============================================================================
 // MCP(Model Context Protocol) Streamable HTTP 방식, 상태 없음(stateless), 응답은 JSON 한 번.
-//   · 모든 요청에 Authorization: Bearer spk_… 필요 (agent_clients 에 등록된 키)
+//   · 공개(기본): 키 없이 누구나 — IP 당 1분 60번 · 끄기 AGENT_PUBLIC=off
+//   · 파트너: Authorization: Bearer spk_… (agent_clients 에 등록된 키) — 파트너로 기록·한도. 잘못된 키는 401
 //   · 도구: search_outfits · search_hair_styles · create_tryon · get_tryon
 // Claude Code 연결 예:
 //   claude mcp add --transport http stylepeek https://<웹 주소>/api/agent/mcp \
@@ -165,18 +170,25 @@ export async function POST(request: Request) {
   const db = await getProductsDb()
   if (!db) return json(rpcErr(null, -32603, "Database unavailable"), 503)
 
+  // 키가 오면 파트너 확인, 안 오면 공개 모드(꺼져 있으면 401)
   let client: AgentClient | null = null
-  try {
-    client = await agentFromRequest(db, request)
-  } catch {
-    return json(rpcErr(null, -32603, "agent_clients table missing — run migrations/0014_agent_gateway.sql"), 500)
+  const withKey = hasAgentKey(request)
+  if (withKey) {
+    try {
+      client = await agentFromRequest(db, request)
+    } catch {
+      return json(rpcErr(null, -32603, "agent_clients table missing — run migrations/0014_agent_gateway.sql"), 500)
+    }
+  } else if (agentPublicOn()) {
+    client = PUBLIC_CLIENT
   }
   if (!client) {
-    return json(rpcErr(null, -32001, "Unauthorized — a registered agent key is required"), 401, {
+    return json(rpcErr(null, -32001, withKey ? "Unauthorized — invalid agent key" : "Unauthorized — an agent key is required"), 401, {
       "WWW-Authenticate": 'Bearer realm="stylepeek-agent"',
     })
   }
-  if (await overAgentLimit(client.id)) return json(rpcErr(null, -32002, "Too many requests"), 429, { "Retry-After": "60" })
+  const limitKey = client.id === PUBLIC_CLIENT.id ? `ip:${clientIp(request)}` : client.id
+  if (await overAgentLimit(limitKey)) return json(rpcErr(null, -32002, "Too many requests"), 429, { "Retry-After": "60" })
 
   const len = Number(request.headers.get("content-length") ?? "0")
   if (len > MAX_BODY) return json(rpcErr(null, -32600, "Request too large"), 413)
