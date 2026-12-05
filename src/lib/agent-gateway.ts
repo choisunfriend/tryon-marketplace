@@ -44,6 +44,22 @@ function keyFrom(request: Request): string | null {
   return q && KEY_RE.test(q) ? q : null
 }
 
+// (2026-12-05) 공개 모드 — 키 없이도 누구나(모든 에이전트가 같은 방식으로) 씀. 키를 보내면 그 파트너로 기록·한도.
+//   끄기(키 필수로 되돌림): 환경변수 AGENT_PUBLIC=off
+//   키 없는 요청은 agent_clients 의 'ag_public' 행으로 기록 (migrations/0015_agent_public.sql)
+export const PUBLIC_CLIENT: AgentClient = { id: "ag_public", name: "public" }
+export function agentPublicOn(): boolean {
+  return (process.env.AGENT_PUBLIC ?? "").trim().toLowerCase() !== "off"
+}
+// 요청에 키(헤더·주소)가 실려 왔는지 — 잘못된 키는 공개로 내려 주지 않고 401 (파트너가 실수를 알아채게)
+export function hasAgentKey(request: Request): boolean {
+  if (["authorization", "x-api-key", "api-key"].some((h) => (request.headers.get(h) ?? "").trim() !== "")) return true
+  return new URL(request.url).searchParams.has("key")
+}
+export function clientIp(request: Request): string {
+  return (request.headers.get("cf-connecting-ip") ?? request.headers.get("x-forwarded-for")?.split(",")[0] ?? "unknown").trim().slice(0, 64)
+}
+
 export async function agentFromRequest(db: D1Database, request: Request): Promise<AgentClient | null> {
   const key = keyFrom(request)
   if (!key) return null
@@ -59,6 +75,7 @@ export async function agentFromRequest(db: D1Database, request: Request): Promis
 }
 
 type Limiter = { limit(opts: { key: string }): Promise<{ success: boolean }> }
+// key: 파트너는 클라이언트 id, 공개(키 없음)는 'ip:<주소>'
 export async function overAgentLimit(clientId: string): Promise<boolean> {
   try {
     const { env } = await getCloudflareContext({ async: true })
@@ -125,6 +142,16 @@ function productImage(row: Record<string, unknown>, origin: string): string | nu
   return null
 }
 
+// (2026-12-05) 업체가 쓴 글을 에이전트에게 넘길 때 — 줄바꿈·제어 문자·보이지 않는 문자 제거, 공백 하나로, 길이 자름
+//   상품명·주소 등에 에이전트를 속이려는 문장(프롬프트 인젝션)을 길게 넣지 못하게. 데이터 자체는 바꾸지 않음(내보낼 때만)
+const CTRL_RE = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g
+export function cleanText(v: unknown, max: number): string | null {
+  if (v === null || v === undefined) return null
+  const s = String(v).replace(CTRL_RE, " ").replace(/\s+/g, " ").trim()
+  if (!s) return null
+  return s.length > max ? s.slice(0, max - 1).trimEnd() + "…" : s
+}
+
 function clampInt(v: unknown, def: number, min: number, max: number): number {
   const n = Math.floor(Number(v))
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : def
@@ -178,12 +205,12 @@ function toOutfit(row: Record<string, unknown>, origin: string): AgentOutfit {
   return {
     type: "outfit",
     product_id: id,
-    name: String(row.name ?? ""),
-    brand: (row.brand as string) ?? (row.store_name as string) ?? null,
-    gender: (row.gender as string) ?? null,
-    category: (row.category as string) ?? null,
+    name: cleanText(row.name, 80) ?? "",
+    brand: cleanText(row.brand ?? row.store_name, 60),
+    gender: cleanText(row.gender, 12),
+    category: cleanText(row.category, 40),
     price: Number.isFinite(price) ? price : null,
-    currency: (row.currency as string) ?? null,
+    currency: cleanText(row.currency, 8),
     image: productImage(row, origin),
     try_on_3d: has3d,
     action: { label: "구매하기", url: appLink({ product: id }) },
@@ -301,17 +328,17 @@ function toHair(r: StyleRow, origin: string, near?: { lat: number; lng: number }
   return {
     type: "hair",
     style_id: r.id,
-    name: r.name,
-    gender: r.gender,
+    name: cleanText(r.name, 80) ?? "",
+    gender: cleanText(r.gender, 12) ?? "",
     price,
-    currency: r.currency,
+    currency: cleanText(r.currency, 8),
     duration_min: r.duration_min,
     color: typeof r.color === "string" && /^#[0-9A-Fa-f]{6}$/.test(r.color) ? r.color : null,
     image: absUrl(r.thumbnail_url, origin),
     salon: {
       id: r.salon_id,
-      name: r.salon_name,
-      address: r.address,
+      name: cleanText(r.salon_name, 80) ?? "",
+      address: cleanText(r.address, 120),
       distance_km: near ? Math.round(km(near.lat, near.lng, r.lat, r.lng) * 10) / 10 : null,
       is_demo: r.is_demo === 1,
     },
@@ -400,6 +427,24 @@ export async function createTryon(
   const found = new Set([...outfits.map((o) => o.product_id), ...hair.map((h) => h.style_id)])
   const missing = [...outfitIds, ...hairIds].filter((id) => !found.has(id))
   if (!outfits.length && !hair.length) throw new Error("None of the ids were found (or they are no longer on sale)")
+
+  // (2026-12-05) 도배 방지 ① 만료된 작업을 조금씩 지움(정해진 시간 작업 없이 — 만들 때마다 최대 200개)
+  const nowIso = new Date().toISOString()
+  await db
+    .prepare(`DELETE FROM agent_tryon_jobs WHERE id IN (SELECT id FROM agent_tryon_jobs WHERE expires_at < ? LIMIT 200)`)
+    .bind(nowIso)
+    .run()
+    .catch(() => {})
+  // ② 공개(키 없음) 사용자 전체의 하루 생성 한도 — 넘으면 파트너 키로만. 바꾸기: 환경변수 AGENT_PUBLIC_DAILY (기본 2000)
+  if (client.id === "ag_public") {
+    const cap = clampInt(process.env.AGENT_PUBLIC_DAILY, 2000, 0, 1_000_000)
+    const since = new Date(Date.now() - 86400_000).toISOString()
+    const row = await db
+      .prepare(`SELECT COUNT(*) AS n FROM agent_tryon_jobs WHERE client_id = 'ag_public' AND created_at >= ?`)
+      .bind(since)
+      .first<{ n: number }>()
+    if ((row?.n ?? 0) >= cap) throw new Error("Daily limit for keyless use reached — try again later or use a partner key")
+  }
 
   const id = `tj_${crypto.randomUUID().replace(/-/g, "")}`
   const now = new Date()
