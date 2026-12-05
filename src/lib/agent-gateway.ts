@@ -411,7 +411,12 @@ export async function createTryon(
     video_url: null,
     items: [...hair, ...outfits],
     missing,
-    preview_url: appLink({ tryon: id }),
+    // 앱(js/61-agent-link.js)이 링크만 보고 바로 입히도록 고른 ID 를 함께 담음
+    preview_url: appLink({
+      tryon: id,
+      ...(outfits.length ? { outfits: outfits.map((o) => o.product_id).join(",") } : {}),
+      ...(hair.length ? { hair: hair.map((h) => h.style_id).join(",") } : {}),
+    }),
     expires_at: expires,
     note: "Show each item's image with its action button. The customer can open preview_url in the Today's Stylepeek app to try the picks on in 3D.",
   }
