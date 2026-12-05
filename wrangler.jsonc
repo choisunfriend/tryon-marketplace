@@ -34,6 +34,12 @@
       "name": "CUSTOMER_LIMITER",
       "namespace_id": "1102",
       "simple": { "limit": 20, "period": 60 }
+    },
+    // (2026-12-05) 외부 AI 에이전트 출입구(/api/agent/mcp) — 에이전트 키 당 1분 60번
+    {
+      "name": "AGENT_LIMITER",
+      "namespace_id": "1103",
+      "simple": { "limit": 60, "period": 60 }
     }
   ],
   "r2_buckets": [
