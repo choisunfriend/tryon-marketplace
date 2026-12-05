@@ -30,10 +30,25 @@ export async function sha256Hex(s: string): Promise<string> {
   return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("")
 }
 
+// 키 받는 곳: ① Authorization: Bearer spk_… (권장)
+//            ② 주소 ?key=spk_… — claude.ai 커스텀 커넥터처럼 헤더를 못 넣는 곳의 "테스트용".
+//               주소는 로그·기록에 남으므로 운영에서는 끄기: 환경변수 AGENT_URL_KEY=off
+const KEY_RE = /^spk_[A-Za-z0-9_-]{20,120}$/
+function keyFrom(request: Request): string | null {
+  // 헤더 형식이 클라이언트마다 달라 모두 받음: "Bearer spk_…" · "spk_…" · X-API-Key · Api-Key
+  for (const h of ["authorization", "x-api-key", "api-key"]) {
+    const v = (request.headers.get(h) ?? "").trim().replace(/^(Bearer|Token|ApiKey)\s+/i, "")
+    if (KEY_RE.test(v)) return v
+  }
+  if (process.env.AGENT_URL_KEY === "off") return null
+  const q = new URL(request.url).searchParams.get("key")
+  return q && KEY_RE.test(q) ? q : null
+}
+
 export async function agentFromRequest(db: D1Database, request: Request): Promise<AgentClient | null> {
-  const m = /^Bearer\s+(spk_[A-Za-z0-9_-]{20,120})$/.exec(request.headers.get("authorization") ?? "")
-  if (!m) return null
-  const hash = await sha256Hex(m[1])
+  const key = keyFrom(request)
+  if (!key) return null
+  const hash = await sha256Hex(key)
   const row = await db
     .prepare(`SELECT id, name FROM agent_clients WHERE key_hash = ? AND status = 'active'`)
     .bind(hash)
