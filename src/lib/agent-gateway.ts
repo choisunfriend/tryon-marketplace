@@ -10,7 +10,6 @@
 // ============================================================================
 
 import { getCloudflareContext } from "@opennextjs/cloudflare"
-import { appOrigins } from "@/lib/security"
 import type { D1Database } from "@/lib/products-db"
 
 export const AGENT_JOB_DAYS = 7
@@ -74,13 +73,18 @@ export async function overAgentLimit(clientId: string): Promise<boolean> {
 // ----------------------------------------------------------------------------
 // 공용
 // ----------------------------------------------------------------------------
+// 앱 주소(경로 포함) — 앱은 도메인 루트가 아니라 /haircut-helper-app/ 에 있음. 바꾸려면 환경변수 AGENT_APP_URL
+const DEFAULT_APP_URL = "https://choisunfriend.github.io/haircut-helper-app/"
 function appBase(): string {
-  return (appOrigins()[0] ?? "https://choisunfriend.github.io").replace(/\/$/, "")
+  const v = (process.env.AGENT_APP_URL ?? "").trim()
+  return /^https:\/\/[^\s]+$/.test(v) ? v : DEFAULT_APP_URL
 }
 
-// 앱을 여는 링크 — 앱이 이 쿼리를 읽어 해당 화면을 띄움 (앱 쪽 처리 필요: README 참고)
+// 앱을 여는 링크 — 앱이 이 쿼리를 읽어 해당 화면을 띄움 (앱 쪽 처리 필요)
 function appLink(params: Record<string, string>): string {
-  return `${appBase()}/?${new URLSearchParams({ from: "agent", ...params }).toString()}`
+  const u = new URL(appBase())
+  for (const [k, v] of Object.entries({ from: "agent", ...params })) u.searchParams.set(k, v)
+  return u.toString()
 }
 
 function absUrl(v: unknown, origin: string): string | null {
