@@ -67,7 +67,9 @@
     "GOOGLE_CLIENT_IDS": "623241354176-svvbd3qpkehnglcc716ilta741dabtng.apps.googleusercontent.com",
     "GOOGLE_WEB_CLIENT_ID": "623241354176-svvbd3qpkehnglcc716ilta741dabtng.apps.googleusercontent.com",
     "KAKAO_CLIENT_IDS": "45f9d203e41b937d31e1b803fa2ae19b",
-    "KAKAO_REST_API_KEY": "45f9d203e41b937d31e1b803fa2ae19b"
+    "KAKAO_REST_API_KEY": "45f9d203e41b937d31e1b803fa2ae19b",
+    // (2026-12-05) AI 에이전트 링크가 여는 곳 — 앱 열기 페이지(앱 링크 · 안 되면 「앱에서 보기」 버튼) · src/lib/agent-gateway.ts
+    "AGENT_APP_URL": "https://choisunfriend.github.io/open/"
   },
   "observability": { "enabled": true }
 }
