@@ -463,7 +463,7 @@ export async function createTryon(
       ...(hair.length ? { hair: hair.map((h) => h.style_id).join(",") } : {}),
     }),
     expires_at: expires,
-    note: "Show each item's image with its action button. The customer can open preview_url in the Today's Stylepeek app to try the picks on in 3D.",
+    note: "Show each item's image with its action button. The customer can open preview_url in the Today's Stylepeek app to try the picks on in 3D. If the customer has saved photos in the app, the app first asks for their phone lock (Face ID, fingerprint or passcode) to protect them — tell the customer so it isn't a surprise.",
   }
   await db
     .prepare(
