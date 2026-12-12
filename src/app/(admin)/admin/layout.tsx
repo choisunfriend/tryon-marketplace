@@ -2,7 +2,7 @@
 /* eslint-disable @next/next/no-html-link-for-pages, @next/next/no-location-assign-relative-destination -- (2026-11-01) 관리자 화면은 일반 페이지 이동(<a>·location)을 씀 — layout.tsx 설명 */
 
 import { useEffect, useState } from "react"
-import { LayoutDashboard, Package, Users, RefreshCw, LogOut, Store, Wallet, Scissors, MapPin, CalendarDays } from "lucide-react"
+import { LayoutDashboard, Package, Users, RefreshCw, LogOut, Store, Wallet, Scissors, MapPin, CalendarDays, UserCog } from "lucide-react"
 import { TranslateGuard } from "@/components/translate-guard"
 import { LangSwitch } from "@/components/i18n/lang-switch"
 import { useL } from "@/i18n/client"
@@ -25,6 +25,7 @@ const adminNav = [
   { ko: "예약 스케줄", en: "Bookings", href: "/admin/bookings", icon: CalendarDays }, // (2026-11-28) 미용실 예약
   { ko: "옷가게 매장", en: "Clothing shops", href: "/admin/shops", icon: MapPin }, // (2026-11-22) 옷가게 지점 지도
   { ko: "고객", en: "Customers", href: "/admin/customers", icon: Users },
+  { ko: "내 계정", en: "My account", href: "/admin/account", icon: UserCog }, // (2026-12-12) 비밀번호·개인정보 변경
 ]
 
 type Me = { role: "platform" | "owner" | "staff"; store: { name: string } | null }
