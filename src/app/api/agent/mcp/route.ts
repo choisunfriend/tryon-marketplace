@@ -77,13 +77,15 @@ const TOOLS = [
     title: "Create a try-on",
     annotations: { title: "Create a try-on", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     description:
-      "Create a try-on for the customer from the picked outfits and hairstyles (up to 3 each). Returns cards to show the customer (image, price, buy/book link) and a preview_url that opens the 3D try-on in the app.",
+      "Create a try-on for the customer from the picked outfits and hairstyles (up to 3 each). Returns cards to show the customer (image, price, buy/book link) and a preview_url that opens the 3D try-on in the app on the customer's phone. To get the finished try-on back, pass deliver_to — where you are talking with the customer (glasses, tv or chat). and callback_url — your https address registered with Today's Stylepeek (no key needed). The phone then sends the picture (and for glasses/tv a 4-second turnaround video) there as POSTs signed with the returned delivery_secret; Today's Stylepeek does not store them. Ignore results for job_ids you did not create. Without deliver_to nothing is sent back.",
     inputSchema: {
       type: "object",
       properties: {
         outfit_ids: { type: "array", items: { type: "string" }, maxItems: 3 },
         hair_style_ids: { type: "array", items: { type: "string" }, maxItems: 3 },
-        customer_ref: { type: "string", description: "Your own reference for the customer (no names or personal data)" },
+        customer_ref: { type: "string", description: "Your own reference for the customer (no names or personal data). Sent back with the result as X-Stylepeek-Customer-Ref." },
+        deliver_to: { type: "string", enum: ["glasses", "tv", "chat"], description: "Where to show the finished try-on. Needs callback_url." },
+        callback_url: { type: "string", description: "Where to send the result: your registered https address, or a path under it (e.g. per conversation)." },
       },
     },
   },
@@ -91,7 +93,8 @@ const TOOLS = [
     name: "get_tryon",
     title: "Get a try-on",
     annotations: { title: "Get a try-on", readOnlyHint: true, idempotentHint: true, openWorldHint: false },
-    description: "Get a try-on created earlier by job_id (only your own jobs, kept for 7 days).",
+    description:
+      "Get a try-on created earlier by job_id (only your own jobs, kept for 7 days). Shows the picks and, if you passed deliver_to, whether the finished picture/video was sent to your callback (delivery.status: waiting, sent or failed). The files themselves are not kept here — they only go to your callback.",
     inputSchema: {
       type: "object",
       properties: { job_id: { type: "string" } },

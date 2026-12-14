@@ -400,16 +400,54 @@ async function hairByIds(db: D1Database, origin: string, ids: string[]): Promise
 // ----------------------------------------------------------------------------
 // 지금(1단계): 고른 항목을 확인해 카드(이미지·가격·구매/예약 링크)와 앱 미리보기 링크를 바로 돌려줌.
 // 다음 단계: 회전 영상·합성 카드 이미지를 만들어 result.card_image / video_url 을 채움 (status 'queued' → 'ready').
+// (2026-12-14) 결과 전달 — 손님이 에이전트와 이야기하는 통로(안경·TV·대화창)는 에이전트가 앎.
+//   에이전트가 create_tryon 에 deliver_to 를 주면, 손님 폰(앱)이 그린 그림·영상을 우리 서버가 받아
+//   <b>저장하지 않고</b> 에이전트가 준 받는 주소(callback_url)로 바로 넘김.
+//   키는 필요 없음 — 받는 주소만 미리 등록(agent_callbacks, migrations/0018_agent_callback.sql).
+//   등록 안 된 주소는 거절하므로 결과는 등록된 파트너에게만 감.
+//   우리 쪽에 남는 것: "보냈다/실패" 상태와 시각뿐(결과물 없음).
+export const DELIVER_TO = ["glasses", "tv", "chat"] as const
+export type DeliverTo = (typeof DELIVER_TO)[number]
+
+export interface AgentTryonDelivery {
+  to: DeliverTo
+  status: "waiting" | "sent" | "failed"
+  sent: string[] // 넘긴 파일 이름 (card.jpg · clip.mp4 …)
+  updated_at: string | null
+  error?: string
+}
+
 export interface AgentTryonResult {
   job_id: string
   status: "queued" | "ready" | "failed"
-  card_image: string | null
+  card_image: string | null // 예전 형식 호환 — 늘 null (결과물은 저장하지 않음)
   video_url: string | null
+  delivery: AgentTryonDelivery | null // deliver_to 를 안 줬으면 null (손님 폰에서만 봄)
+  // 이 작업 전용 서명 비밀 — create_tryon 응답에만 실림(get_tryon 에는 안 나옴). 받은 결과의 서명 확인용
+  delivery_secret?: string
   items: (AgentOutfit | AgentHairStyle)[]
   missing: string[]
   preview_url: string
   expires_at: string
   note: string
+}
+
+/** 등록된 받는 주소와 같은 곳(같은 origin, 그 경로 아래)인지 */
+function underCallback(registered: string, url: string): boolean {
+  try {
+    const r = new URL(registered), u = new URL(url)
+    if (u.protocol !== "https:" || r.protocol !== "https:" || u.origin !== r.origin) return false
+    const base = r.pathname.endsWith("/") ? r.pathname : r.pathname + "/"
+    return u.pathname === r.pathname || u.pathname.startsWith(base)
+  } catch {
+    return false
+  }
+}
+
+/** 등록된 받는 주소 중 이 주소를 덮는 것이 있는지 */
+async function callbackRegistered(db: D1Database, url: string): Promise<boolean> {
+  const rows = await db.prepare(`SELECT url FROM agent_callbacks WHERE status = 'active'`).all<{ url: string }>()
+  return (rows.results ?? []).some((r) => underCallback(r.url, url))
 }
 
 export async function createTryon(
@@ -423,6 +461,18 @@ export async function createTryon(
   if (!outfitIds.length && !hairIds.length) throw new Error("Pick at least one outfit_id or hair_style_id")
   const customerRef = typeof args.customer_ref === "string" ? args.customer_ref.trim().slice(0, 80) || null : null
 
+  // 결과 보낼 곳 — 받는 주소를 등록한 파트너만. 주소는 등록한 것(또는 그 아래 경로)만 받음
+  let deliverTo: DeliverTo | null = null
+  let callback: string | null = null
+  if (args.deliver_to != null && args.deliver_to !== "") {
+    if (!DELIVER_TO.includes(args.deliver_to as DeliverTo)) throw new Error("deliver_to must be one of: " + DELIVER_TO.join(", "))
+    if (typeof args.callback_url !== "string" || !args.callback_url) throw new Error("deliver_to needs callback_url (where to send the result)")
+    if (!(await callbackRegistered(db, args.callback_url)))
+      throw new Error("callback_url is not registered — ask Today's Stylepeek to register your https address (no key needed)")
+    callback = args.callback_url
+    deliverTo = args.deliver_to as DeliverTo
+  }
+
   const [outfits, hair] = await Promise.all([outfitsByIds(db, origin, outfitIds), hairByIds(db, origin, hairIds)])
   const found = new Set([...outfits.map((o) => o.product_id), ...hair.map((h) => h.style_id)])
   const missing = [...outfitIds, ...hairIds].filter((id) => !found.has(id))
@@ -430,11 +480,14 @@ export async function createTryon(
 
   // (2026-12-05) 도배 방지 ① 만료된 작업을 조금씩 지움(정해진 시간 작업 없이 — 만들 때마다 최대 200개)
   const nowIso = new Date().toISOString()
-  await db
-    .prepare(`DELETE FROM agent_tryon_jobs WHERE id IN (SELECT id FROM agent_tryon_jobs WHERE expires_at < ? LIMIT 200)`)
-    .bind(nowIso)
-    .run()
-    .catch(() => {})
+  try {
+    await db
+      .prepare(`DELETE FROM agent_tryon_jobs WHERE id IN (SELECT id FROM agent_tryon_jobs WHERE expires_at < ? LIMIT 200)`)
+      .bind(nowIso)
+      .run()
+  } catch {
+    /* 정리가 실패해도 새 작업은 만든다 */
+  }
   // ② 공개(키 없음) 사용자 전체의 하루 생성 한도 — 넘으면 파트너 키로만. 바꾸기: 환경변수 AGENT_PUBLIC_DAILY (기본 2000)
   if (client.id === "ag_public") {
     const cap = clampInt(process.env.AGENT_PUBLIC_DAILY, 2000, 0, 1_000_000)
@@ -447,6 +500,10 @@ export async function createTryon(
   }
 
   const id = `tj_${crypto.randomUUID().replace(/-/g, "")}`
+  // 결과 열쇠(mt) — preview_url 에 실려 손님 폰으로만 감. 이 작업에 결과를 보낼 수 있는 건 링크를 연 폰뿐.
+  //   보낼 주소는 링크에 넣지 않음(링크를 고쳐 손님 결과를 엉뚱한 곳으로 빼돌리지 못하게) — 서버 DB(_cb)에만.
+  const mediaToken = deliverTo ? crypto.randomUUID().replace(/-/g, "") : null
+  const deliverySecret = deliverTo ? crypto.randomUUID().replace(/-/g, "") + crypto.randomUUID().replace(/-/g, "") : null
   const now = new Date()
   const expires = new Date(now.getTime() + AGENT_JOB_DAYS * 86400_000).toISOString()
   const result: AgentTryonResult = {
@@ -454,25 +511,147 @@ export async function createTryon(
     status: "ready",
     card_image: null,
     video_url: null,
+    delivery: deliverTo ? { to: deliverTo, status: "waiting", sent: [], updated_at: null } : null,
     items: [...hair, ...outfits],
     missing,
     // 앱(js/61-agent-link.js)이 링크만 보고 바로 입히도록 고른 ID 를 함께 담음
     preview_url: appLink({
       tryon: id,
+      ...(mediaToken && deliverTo ? { mt: mediaToken, dt: deliverTo } : {}),
       ...(outfits.length ? { outfits: outfits.map((o) => o.product_id).join(",") } : {}),
       ...(hair.length ? { hair: hair.map((h) => h.style_id).join(",") } : {}),
     }),
     expires_at: expires,
-    note: "Show each item's image with its action button. The customer can open preview_url in the Today's Stylepeek app to try the picks on in 3D. If the customer has saved photos in the app, the app first asks for their phone lock (Face ID, fingerprint or passcode) to protect them — tell the customer so it isn't a surprise.",
+    note:
+      "Show each item's image with its action button. The customer can open preview_url in the Today's Stylepeek app to try the picks on in 3D. If the customer has saved photos in the app, the app first asks for their phone lock (Face ID, fingerprint or passcode) to protect them — tell the customer so it isn't a surprise. The try-on is drawn on the customer's phone with their own photos." +
+      (deliverTo
+        ? ` When it is drawn, the phone sends the finished ${deliverTo === "chat" ? "picture" : "picture and a 4-second turnaround video"} to callback_url as POST requests, signed with delivery_secret (X-Stylepeek-Signature) — keep delivery_secret to check them; it is shown only now. Today's Stylepeek does not keep them: show them on the customer's ${deliverTo} as they arrive. get_tryon shows only whether they were sent.`
+        : " Nothing is sent back: pass deliver_to (glasses, tv or chat) and a registered callback_url if you want the finished picture or video."),
   }
+  const stored = { ...result, ...(mediaToken ? { _mt: await sha256Hex(mediaToken), _cb: callback, _ds: deliverySecret } : {}) }
   await db
     .prepare(
       `INSERT INTO agent_tryon_jobs (id, client_id, customer_ref, outfit_ids, hair_style_ids, status, result, created_at, expires_at)
        VALUES (?, ?, ?, ?, ?, 'ready', ?, ?, ?)`
     )
-    .bind(id, client.id, customerRef, JSON.stringify(outfitIds), JSON.stringify(hairIds), JSON.stringify(result), now.toISOString(), expires)
+    .bind(id, client.id, customerRef, JSON.stringify(outfitIds), JSON.stringify(hairIds), JSON.stringify(stored), now.toISOString(), expires)
     .run()
-  return result
+  return deliverySecret ? { ...result, delivery_secret: deliverySecret } : result
+}
+
+/** 저장된 결과 JSON 에서 내부 필드(_mt·_cb)를 빼고, 예전 작업은 기본값을 채움 */
+function publicTryon(raw: Record<string, unknown>): AgentTryonResult {
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(raw)) if (!k.startsWith("_")) out[k] = v
+  if (!("delivery" in out)) out.delivery = null
+  delete out.media_status
+  delete out.rendered_at
+  delete out.glance_url
+  return out as unknown as AgentTryonResult
+}
+
+// ----------------------------------------------------------------------------
+// (2026-12-14) 결과 넘기기 — 폰이 보낸 파일을 저장 없이 에이전트 받는 주소로
+// ----------------------------------------------------------------------------
+//   폰 → POST /api/agent/tryon/<job_id>/<file>?t=<mt>   (본문 = 파일 그대로)
+//   서버 → POST <callback_url>  본문 = 같은 파일, 헤더:
+//     X-Stylepeek-Job: <job_id> · X-Stylepeek-File: card.jpg|clip.mp4 … · X-Stylepeek-Deliver-To: glasses|tv|chat
+//     X-Stylepeek-Customer-Ref: <create_tryon 에 준 값, 있으면>
+//     X-Stylepeek-Timestamp: <유닉스 초>
+//     X-Stylepeek-Signature: v1=<HMAC-SHA256 16진수>
+//       비밀값 = create_tryon 응답의 delivery_secret (작업마다 새로 · 에이전트만 앎)
+//       서명할 글 = "<timestamp>.<job_id>.<file>.<본문 SHA-256 16진수>"
+export const TRYON_MEDIA = {
+  files: {
+    "card.jpg": { type: "image/jpeg", max: 1_500_000, kind: "card" },
+    "card.webp": { type: "image/webp", max: 1_500_000, kind: "card" },
+    "clip.mp4": { type: "video/mp4", max: 12_000_000, kind: "clip" },
+    "clip.webm": { type: "video/webm", max: 12_000_000, kind: "clip" },
+  } as Record<string, { type: string; max: number; kind: "card" | "clip" }>,
+}
+export const TRYON_JOB_RE = /^tj_[a-f0-9]{32}$/
+
+function hex(buf: ArrayBuffer): string {
+  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("")
+}
+export async function signDelivery(secretHex: string, ts: string, jobId: string, file: string, body: ArrayBuffer): Promise<string> {
+  const bodyHash = hex(await crypto.subtle.digest("SHA-256", body))
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secretHex), { name: "HMAC", hash: "SHA-256" }, false, ["sign"])
+  return "v1=" + hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${ts}.${jobId}.${file}.${bodyHash}`)))
+}
+
+export class DeliveryError extends Error {
+  constructor(msg: string, public code: 400 | 403 | 404 | 502) {
+    super(msg)
+  }
+}
+
+/** 폰이 그린 결과 파일 하나를 받아 에이전트에게 넘김(저장 안 함). 성공하면 공개 결과를 돌려줌 */
+export async function relayTryonMedia(
+  db: D1Database,
+  jobId: string,
+  file: string,
+  token: string,
+  contentType: string,
+  body: ArrayBuffer,
+  fetcher: typeof fetch = fetch
+): Promise<AgentTryonResult> {
+  if (!TRYON_JOB_RE.test(jobId)) throw new DeliveryError("Invalid job_id", 404)
+  const spec = TRYON_MEDIA.files[file]
+  if (!spec) throw new DeliveryError("Unsupported file", 400)
+  if (!/^[a-f0-9]{32}$/.test(token)) throw new DeliveryError("Bad token", 403)
+  if ((contentType || "").split(";")[0].trim().toLowerCase() !== spec.type) throw new DeliveryError("Content-Type must be " + spec.type, 400)
+  if (!body.byteLength || body.byteLength > spec.max) throw new DeliveryError("File too large or empty", 400)
+
+  const row = await db
+    .prepare(`SELECT customer_ref, result, expires_at FROM agent_tryon_jobs WHERE id = ?`)
+    .bind(jobId)
+    .first<{ customer_ref: string | null; result: string | null; expires_at: string }>()
+  if (!row || !row.result || row.expires_at < new Date().toISOString()) throw new DeliveryError("Job not found or expired", 404)
+  const raw = JSON.parse(row.result) as Record<string, unknown>
+  if (!raw._mt || raw._mt !== (await sha256Hex(token))) throw new DeliveryError("Bad token", 403)
+  const delivery = raw.delivery as AgentTryonDelivery | null
+  if (!delivery || typeof raw._cb !== "string") throw new DeliveryError("This job has no delivery", 400)
+  if (delivery.to === "chat" && spec.kind === "clip") throw new DeliveryError("Chat delivery takes the picture only", 400)
+
+  // 지금도 등록된 주소인지 다시 확인(등록을 끈 경우)
+  if (typeof raw._ds !== "string" || !(await callbackRegistered(db, raw._cb))) throw new DeliveryError("Callback is no longer registered", 403)
+
+  const ts = Math.floor(Date.now() / 1000).toString()
+  const headers: Record<string, string> = {
+    "Content-Type": spec.type,
+    "X-Stylepeek-Job": jobId,
+    "X-Stylepeek-File": file,
+    "X-Stylepeek-Deliver-To": delivery.to,
+    "X-Stylepeek-Timestamp": ts,
+    "X-Stylepeek-Signature": await signDelivery(raw._ds, ts, jobId, file, body),
+  }
+  if (row.customer_ref) headers["X-Stylepeek-Customer-Ref"] = row.customer_ref
+
+  let ok = false
+  let err = ""
+  try {
+    const r = await fetcher(raw._cb, { method: "POST", headers, body, redirect: "manual", signal: AbortSignal.timeout(15_000) })
+    ok = r.status >= 200 && r.status < 300
+    if (!ok) err = "callback answered " + r.status
+  } catch (e) {
+    err = "callback unreachable"
+    void e
+  }
+
+  const sent = new Set(delivery.sent ?? [])
+  if (ok) sent.add(file)
+  const next: AgentTryonDelivery = {
+    to: delivery.to,
+    status: ok ? "sent" : sent.size ? "sent" : "failed",
+    sent: [...sent],
+    updated_at: new Date().toISOString(),
+    ...(ok ? {} : { error: err }),
+  }
+  raw.delivery = next
+  await db.prepare(`UPDATE agent_tryon_jobs SET result = ? WHERE id = ?`).bind(JSON.stringify(raw), jobId).run()
+  if (!ok) throw new DeliveryError(err, 502)
+  return publicTryon(raw)
 }
 
 export async function getTryon(db: D1Database, client: AgentClient, args: Record<string, unknown>): Promise<AgentTryonResult> {
@@ -484,5 +663,5 @@ export async function getTryon(db: D1Database, client: AgentClient, args: Record
     .bind(id, client.id)
     .first<{ result: string | null; expires_at: string }>()
   if (!row || !row.result || row.expires_at < new Date().toISOString()) throw new Error("Job not found or expired")
-  return JSON.parse(row.result) as AgentTryonResult
+  return publicTryon(JSON.parse(row.result) as Record<string, unknown>)
 }
