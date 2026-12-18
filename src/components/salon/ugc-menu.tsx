@@ -37,16 +37,38 @@ function readBlocked(): string[] {
   } catch { return [] }
 }
 
+// (2026-12-18) 차단한 미용실 이름도 같이 저장 — 「차단 목록」에서 이름으로 보여 주고 해제
+const NAMES_KEY = "stylepeek.blockedSalonNames"
+function readNames(): Record<string, string> {
+  try {
+    const v = JSON.parse(localStorage.getItem(NAMES_KEY) || "{}")
+    return v && typeof v === "object" && !Array.isArray(v) ? v : {}
+  } catch { return {} }
+}
+
 export function useBlockedSalons() {
   const [blocked, setBlocked] = useState<string[]>([])
-  useEffect(() => setBlocked(readBlocked()), [])
-  const save = (next: string[]) => {
+  const [names, setNames] = useState<Record<string, string>>({})
+  useEffect(() => { setBlocked(readBlocked()); setNames(readNames()) }, [])
+  const save = (next: string[], nextNames: Record<string, string>) => {
     setBlocked(next)
-    try { localStorage.setItem(KEY, JSON.stringify(next)) } catch { /* 저장 못 해도 이번 화면에서는 숨김 */ }
+    setNames(nextNames)
+    try {
+      localStorage.setItem(KEY, JSON.stringify(next))
+      localStorage.setItem(NAMES_KEY, JSON.stringify(nextNames))
+    } catch { /* 저장 못 해도 이번 화면에서는 숨김 */ }
   }
-  const block = useCallback((salonId: string) => save(Array.from(new Set([...readBlocked(), salonId]))), [])
-  const unblock = useCallback((salonId: string) => save(readBlocked().filter((x) => x !== salonId)), [])
-  return { blocked, block, unblock }
+  const block = useCallback((salonId: string, name?: string) => {
+    const n = readNames()
+    if (name) n[salonId] = name.slice(0, 80)
+    save(Array.from(new Set([...readBlocked(), salonId])), n)
+  }, [])
+  const unblock = useCallback((salonId: string) => {
+    const n = readNames()
+    delete n[salonId]
+    save(readBlocked().filter((x) => x !== salonId), n)
+  }, [])
+  return { blocked, names, block, unblock }
 }
 
 interface StyleLike { salon_id?: string | null; salonId?: string | null; name?: string | null; description?: string | null; tags?: string | null }
@@ -73,7 +95,7 @@ export function UgcMenu(props: {
   styleId?: string
   salonId?: string
   salonName?: string
-  onBlock?: (salonId: string) => void
+  onBlock?: (salonId: string, salonName?: string) => void
   /** 의상 등 다른 대상 — 주면 styleId 대신 씀 */
   targetType?: "salon_style" | "product"
   targetId?: string
@@ -114,7 +136,7 @@ export function UgcMenu(props: {
 
   function doBlock() {
     if (!salonId || !onBlock) return
-    onBlock(salonId)
+    onBlock(salonId, salonName)
     close()
     toast.success(L("이 미용실을 차단했어요. 이제 이 미용실의 스타일은 보이지 않아요", "Salon blocked. You won't see its styles any more"))
   }

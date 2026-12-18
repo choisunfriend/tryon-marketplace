@@ -198,7 +198,8 @@ export function SalonMap() {
   const [shopSel, setShopSel] = useState<{ shop: ShopDetail; products: MenuItem[] } | null>(null)
   const [kind, setKind] = useState<Kind>("all")
   // (2026-12-18) 신고 · 차단 (App Store 1.2) — 차단한 미용실은 지도·목록에서 뺌(이 기기에 저장)
-  const { blocked, block } = useBlockedSalons()
+  const { blocked, names: blockedNames, block, unblock } = useBlockedSalons()
+  const [blockList, setBlockList] = useState(false)
   const blockedRef = useRef<string[]>([])
   useEffect(() => { blockedRef.current = blocked }, [blocked])
 
@@ -548,6 +549,32 @@ export function SalonMap() {
         </div>
       </DialogContent>
     </Dialog>
+    {/* (2026-12-18) 차단한 미용실 목록 · 해제 */}
+    <Dialog open={blockList} onOpenChange={setBlockList}>
+      <DialogContent className="sm:max-w-sm">
+        <DialogHeader>
+          <DialogTitle>{L("차단한 미용실", "Blocked salons")}</DialogTitle>
+          <DialogDescription>{L("해제하면 그 미용실과 스타일이 다시 지도에 보여요. 차단 목록은 이 기기에 저장돼요.", "Unblocked salons and their styles appear on the map again. This list is saved on this device.")}</DialogDescription>
+        </DialogHeader>
+        {blocked.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{L("차단한 미용실이 없어요.", "No blocked salons.")}</p>
+        ) : (
+          <ul className="space-y-2">
+            {blocked.map((id) => (
+              <li key={id} className="flex items-center justify-between gap-2 rounded-md border p-2 text-sm">
+                <span className="truncate">{blockedNames[id] || L("이름 없는 미용실", "Unnamed salon")}</span>
+                <Button size="sm" variant="outline" onClick={() => {
+                  unblock(id)
+                  blockedRef.current = blockedRef.current.filter((x) => x !== id)
+                  void loadVisible()
+                  toast.success(L("차단을 해제했어요", "Unblocked"))
+                }}>{L("해제", "Unblock")}</Button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </DialogContent>
+    </Dialog>
     <div className="relative flex h-[calc(100dvh-8rem)] min-h-[480px] flex-col lg:flex-row">
       {/* 지도 */}
       <div className="relative min-h-[55%] flex-1">
@@ -572,6 +599,11 @@ export function SalonMap() {
           {chip("all", L("전체", "All"))}
           {chip("salon", L("미용실", "Salons"))}
           {chip("shop", L("옷가게", "Clothing"))}
+          {blocked.length > 0 && (
+            <button type="button" onClick={() => setBlockList(true)} className="rounded-full border bg-white/95 px-3 py-1 text-xs shadow">
+              {L(`차단 ${blocked.length}`, `Blocked ${blocked.length}`)}
+            </button>
+          )}
         </div>
         <Button
           type="button"
@@ -745,8 +777,8 @@ export function SalonMap() {
                     styleId={st.id}
                     salonId={selected.salon.id}
                     salonName={selected.salon.name}
-                    onBlock={(id) => {
-                      block(id)
+                    onBlock={(id, nm) => {
+                      block(id, nm)
                       setSelected(null)
                       const next = salons.filter((x) => x.id !== id)
                       setSalons(next)
