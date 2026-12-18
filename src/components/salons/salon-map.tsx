@@ -16,6 +16,7 @@ import { listenForAppHello, parentAppOrigin, postToApp, requestAppLocation } fro
 import { distanceKm, formatMinor, geocode, MAP_STYLE_URL } from "@/lib/map"
 import { browserMapView, localizeMapLabels } from "@/lib/browser-locale"
 import { useL } from "@/i18n/client"
+import { UgcMenu, useBlockedSalons } from "@/components/salon/ugc-menu"
 
 // ============================================================================
 // (2026-11-01) 미용실 세계 지도
@@ -196,6 +197,10 @@ export function SalonMap() {
   const [shops, setShops] = useState<ShopPin[]>([])
   const [shopSel, setShopSel] = useState<{ shop: ShopDetail; products: MenuItem[] } | null>(null)
   const [kind, setKind] = useState<Kind>("all")
+  // (2026-12-18) 신고 · 차단 (App Store 1.2) — 차단한 미용실은 지도·목록에서 뺌(이 기기에 저장)
+  const { blocked, block } = useBlockedSalons()
+  const blockedRef = useRef<string[]>([])
+  useEffect(() => { blockedRef.current = blocked }, [blocked])
 
   // Today's Stylepeek 앱 안인지 (Try on 버튼 표시)
   useEffect(() => {
@@ -235,8 +240,9 @@ export function SalonMap() {
       ])
       if (seq !== loadSeq.current) return
       if (d?.success) {
-        setSalons(d.salons)
-        ;(map.getSource("salons") as GeoJSONSource | undefined)?.setData(toGeoJSON(d.salons))
+        const list = (d.salons as SalonPin[]).filter((x) => !blockedRef.current.includes(x.id))
+        setSalons(list)
+        ;(map.getSource("salons") as GeoJSONSource | undefined)?.setData(toGeoJSON(list))
       }
       if (ds?.success) {
         setShops(ds.shops)
@@ -647,6 +653,7 @@ export function SalonMap() {
                   ) : (
                     <Link href={`/${p.slug}`} className="shrink-0 text-xs underline">{L("상품 보기", "View")}</Link>
                   )}
+                  <UgcMenu targetType="product" targetId={p.id} title={p.name} />
                 </li>
               ))}
             </ul>
@@ -734,6 +741,18 @@ export function SalonMap() {
                       {tryingId === st.id ? L("입히는 중…", "Applying…") : L("입어 보기", "Try it on")}
                     </Button>
                   )}
+                  <UgcMenu
+                    styleId={st.id}
+                    salonId={selected.salon.id}
+                    salonName={selected.salon.name}
+                    onBlock={(id) => {
+                      block(id)
+                      setSelected(null)
+                      const next = salons.filter((x) => x.id !== id)
+                      setSalons(next)
+                      ;(mapRef.current?.getSource("salons") as GeoJSONSource | undefined)?.setData(toGeoJSON(next))
+                    }}
+                  />
                 </li>
               ))}
             </ul>

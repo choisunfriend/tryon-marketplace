@@ -48,3 +48,11 @@ if (!(await window.agentConsent())) return
 
 ## 8. test1 상품
 관리자 화면에서 "test1(for Woman)" 삭제.
+
+## 9. (2026-12-18) 로그인 신고 · 의상 신고 — 적용됨
+- DB: `migrations/0019_ugc_reports_login.sql` 실행 (0010 다음)
+- `/api/reports`: 쇼핑몰에 로그인한 회원만 신고 가능(토큰 필수). 대상 `salon_style` · `salon` · `product`(의상)
+- 숨김 = 그 줄의 `status = 'hidden'` → 지도·메뉴판·앱 API 에서 함께 사라짐. 정지 = `stores.status = 'suspended'`
+- 화면: 지도의 헤어 카드 「⋯」(신고 + 미용실 차단), 옷가게 메뉴판 「⋯」(의상 신고), 상품 페이지 제목 위 「신고」
+- 관리자: 왼쪽 메뉴 「신고 처리」(플랫폼 운영자만)
+- 남은 일: 백엔드 Worker(`tryon-marketplace`)의 `/api/products` 가 `status = 'hidden'` 상품을 빼는지 확인

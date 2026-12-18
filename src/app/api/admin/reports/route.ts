@@ -3,14 +3,16 @@
 //   PATCH body { id, action }
 //     action: "dismiss"  → 문제없음, 자동 숨김이 걸려 있었으면 풀기
 //             "remove"   → 콘텐츠 숨김(목록·앱에서 빠짐)
-//             "warn"     → 콘텐츠 숨김 + 그 미용실 경고 1회 (3회면 자동 정지)
-//             "suspend"  → 콘텐츠 숨김 + 그 미용실 정지(모든 스타일 비공개, 업로드 금지)
+//             "warn"     → 콘텐츠 숨김 + 올린 입점사 경고 1회 (3회면 자동 정지)
+//             "suspend"  → 콘텐츠 숨김 + 올린 입점사 정지(stores.status = suspended → 모든 헤어·의상 비공개)
+//   (2026-12-18) 대상: salon_style · salon · product(의상). 숨김은 그 줄의 status = hidden
 //             "unsuspend"→ 정지 해제
 //   목표: 접수 후 24시간 안에 처리
 import { NextResponse } from "next/server"
 import { fail, noStore, requireAdmin } from "@/lib/admin-guard"
 import { withLang } from "@/i18n/api"
 import { bi } from "@/i18n/l"
+import { REPORT_TARGETS, resolveTarget, setTargetStatus, type ReportTarget } from "@/lib/ugc-server"
 
 const ACTIONS = ["dismiss", "remove", "warn", "suspend", "unsuspend"] as const
 const WARN_LIMIT = 3
@@ -46,32 +48,47 @@ async function handlePATCH(request: Request) {
   if (!body || typeof body.id !== "string" || !ACTIONS.includes(action)) return fail(bi("요청이 올바르지 않습니다", "Invalid request"))
 
   const r = await p.db.prepare(`SELECT * FROM ugc_reports WHERE id = ?`).bind(body.id)
-    .first<{ target_type: string; target_id: string; salon_id: string | null }>()
+    .first<{ target_type: string; target_id: string; store_id: string | null }>()
   if (!r) return fail(bi("신고를 찾을 수 없습니다", "Report not found"), 404)
+  const type = r.target_type as ReportTarget
+  if (!REPORT_TARGETS.includes(type)) return fail(bi("알 수 없는 신고 대상입니다", "Unknown target"))
+  // (2026-12-18) 경고·정지는 콘텐츠를 올린 입점사(stores)에 겁니다. 예전 신고는 store_id 가 비어 있어 지금 찾음
+  const storeId = r.store_id ?? (await resolveTarget(p.db, type, r.target_id))?.storeId ?? null
+  if ((action === "warn" || action === "suspend" || action === "unsuspend") && !storeId) {
+    return fail(bi("입점사 정보가 없는 신고입니다", "No store on this report"))
+  }
 
-  const stmts = []
   const closeAll = (status: string) => p.db.prepare(
     `UPDATE ugc_reports SET status = ?, resolved_at = datetime('now'), resolved_by = ? WHERE target_type = ? AND target_id = ? AND status = 'open'`
-  ).bind(status, p.who, r.target_type, r.target_id)
-  const hide = () => p.db.prepare(
-    `INSERT INTO ugc_hidden (target_type, target_id, reason) VALUES (?, ?, 'admin')
-     ON CONFLICT(target_type, target_id) DO UPDATE SET reason = 'admin'`
-  ).bind(r.target_type, r.target_id)
+  ).bind(status, p.who, r.target_type, r.target_id).run()
 
   if (action === "dismiss") {
-    stmts.push(closeAll("dismissed"))
-    stmts.push(p.db.prepare(`DELETE FROM ugc_hidden WHERE target_type = ? AND target_id = ? AND reason = 'auto_reports'`).bind(r.target_type, r.target_id))
-  } else if (action === "unsuspend") {
-    if (!r.salon_id) return fail(bi("미용실 정보가 없는 신고입니다", "No salon on this report"))
-    stmts.push(p.db.prepare(`UPDATE stores SET suspended = 0 WHERE id = ?`).bind(r.salon_id))
-  } else {
-    stmts.push(hide(), closeAll("removed"))
-    if (r.salon_id && action === "warn") {
-      stmts.push(p.db.prepare(`UPDATE stores SET warnings = warnings + 1, suspended = CASE WHEN warnings + 1 >= ? THEN 1 ELSE suspended END WHERE id = ?`).bind(WARN_LIMIT, r.salon_id))
+    await closeAll("dismissed")
+    // 신고 누적으로 자동 숨김된 것만 다시 보이게 (운영자가 직접 지운 것은 그대로)
+    const auto = await p.db.prepare(`SELECT 1 AS x FROM ugc_hidden WHERE target_type = ? AND target_id = ? AND reason = 'auto_reports'`)
+      .bind(r.target_type, r.target_id).first()
+    if (auto) {
+      await p.db.prepare(`DELETE FROM ugc_hidden WHERE target_type = ? AND target_id = ?`).bind(r.target_type, r.target_id).run()
+      await setTargetStatus(p.db, type, r.target_id, "active")
     }
-    if (r.salon_id && action === "suspend") stmts.push(p.db.prepare(`UPDATE stores SET suspended = 1 WHERE id = ?`).bind(r.salon_id))
+  } else if (action === "unsuspend") {
+    await p.db.prepare(`UPDATE stores SET status = 'active', suspended = 0 WHERE id = ? AND status = 'suspended'`).bind(storeId).run()
+  } else {
+    await p.db.prepare(
+      `INSERT INTO ugc_hidden (target_type, target_id, reason) VALUES (?, ?, 'admin')
+       ON CONFLICT(target_type, target_id) DO UPDATE SET reason = 'admin'`
+    ).bind(r.target_type, r.target_id).run()
+    await setTargetStatus(p.db, type, r.target_id, "hidden")
+    await closeAll("removed")
+    if (action === "warn") {
+      await p.db.prepare(
+        `UPDATE stores SET warnings = warnings + 1,
+                status = CASE WHEN warnings + 1 >= ? THEN 'suspended' ELSE status END
+          WHERE id = ?`
+      ).bind(WARN_LIMIT, storeId).run()
+    }
+    if (action === "suspend") await p.db.prepare(`UPDATE stores SET status = 'suspended' WHERE id = ?`).bind(storeId).run()
   }
-  await p.db.batch(stmts)
   return NextResponse.json({ success: true }, { headers: noStore })
 }
 

@@ -32,6 +32,7 @@ import { breadcrumbJsonLd } from "@/lib/structured-data"
 import type { Product, Brand, Category } from "@/types"
 import { listenForAppHello, parentAppOrigin, postToApp } from "@/lib/app-bridge"
 import { useL } from "@/i18n/use-l"
+import { UgcMenu } from "@/components/salon/ugc-menu"
 import { catName } from "@/i18n/catalog"
 import { ldJson } from "@/lib/json-ld"
 
@@ -246,8 +247,10 @@ export function ProductDetailView({
 
         {/* Info */}
         <div className="flex flex-col">
-          <div>
+          <div className="flex items-center justify-between gap-2">
             <StarRating rating={product.rating} reviewCount={product.reviewCount} />
+            {/* (2026-12-18) 의상 신고 — 로그인한 손님만 (App Store 1.2) */}
+            <UgcMenu targetType="product" targetId={String(product.id)} title={product.name} variant="link" />
           </div>
 
           <h1 className="mt-2 text-2xl font-bold tracking-tight sm:text-3xl">

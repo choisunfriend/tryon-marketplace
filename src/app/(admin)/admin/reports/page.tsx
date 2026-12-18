@@ -3,7 +3,7 @@
 // ============================================================================
 // (2026-12-17) 플랫폼 운영자 — 신고 처리 화면 (App Store 가이드라인 1.2)
 //   · 들어온 신고를 오래된 순으로 보여 줍니다. 목표: 24시간 안에 처리
-//   · 문제없음 / 삭제 / 삭제+경고(3회면 정지) / 삭제+미용실 정지 / 정지 해제
+//   · 문제없음 / 삭제 / 삭제+경고(3회면 정지) / 삭제+입점사 정지 / 정지 해제
 // ============================================================================
 
 import { useCallback, useEffect, useState } from "react"
@@ -16,6 +16,7 @@ interface Report {
   target_type: string
   target_id: string
   salon_id: string | null
+  store_id: string | null
   reason: string
   note: string | null
   status: string
@@ -103,8 +104,9 @@ export default function AdminReportsPage() {
                     {r.created_at}<br />{h}{L("시간 전", "h ago")}
                   </td>
                   <td className="p-2">
-                    {r.target_type === "salon" ? L("미용실", "Salon") : L("미용실 스타일", "Salon style")} · {r.target_id}
+                    {r.target_type === "salon" ? L("미용실", "Salon") : r.target_type === "product" ? L("의상(상품)", "Garment") : L("미용실 스타일", "Salon style")} · {r.target_id}
                     {r.salon_id && <><br />{L("미용실", "Salon")}: {r.salon_id}</>}
+                    {r.store_id && <><br />{L("입점사", "Seller")}: {r.store_id}</>}
                     {r.hidden ? <><br /><span className="text-amber-600">{L("숨김 중", "Hidden")}</span></> : null}
                   </td>
                   <td className="p-2">
@@ -117,10 +119,10 @@ export default function AdminReportsPage() {
                       <div className="flex flex-wrap gap-1">
                         <Button size="sm" variant="outline" disabled={!!busy} onClick={() => act(r.id, "dismiss")}>{L("문제없음", "Dismiss")}</Button>
                         <Button size="sm" variant="outline" disabled={!!busy} onClick={() => act(r.id, "remove")}>{L("삭제", "Remove")}</Button>
-                        <Button size="sm" variant="outline" disabled={!!busy || !r.salon_id} onClick={() => act(r.id, "warn")}>{L("삭제+경고", "Remove + warn")}</Button>
-                        <Button size="sm" variant="destructive" disabled={!!busy || !r.salon_id} onClick={() => act(r.id, "suspend")}>{L("삭제+정지", "Remove + suspend")}</Button>
+                        <Button size="sm" variant="outline" disabled={!!busy || !(r.store_id || r.salon_id)} onClick={() => act(r.id, "warn")}>{L("삭제+경고", "Remove + warn")}</Button>
+                        <Button size="sm" variant="destructive" disabled={!!busy || !(r.store_id || r.salon_id)} onClick={() => act(r.id, "suspend")}>{L("삭제+정지", "Remove + suspend")}</Button>
                       </div>
-                    ) : r.salon_id ? (
+                    ) : (r.store_id || r.salon_id) ? (
                       <Button size="sm" variant="ghost" disabled={!!busy} onClick={() => act(r.id, "unsuspend")}>{L("정지 해제", "Unsuspend")}</Button>
                     ) : null}
                   </td>

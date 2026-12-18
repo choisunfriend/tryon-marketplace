@@ -33,6 +33,7 @@ function isSellerPath(p: string) {
 // (2026-11-01) 플랫폼 운영자만 여는 관리자 화면
 function isPlatformOnlyPath(p: string) {
   return p === "/admin/stores" || p.startsWith("/admin/stores/") || p === "/admin/sync" || p.startsWith("/admin/sync/")
+    || p === "/admin/reports" || p.startsWith("/admin/reports/") // (2026-12-18) 신고 처리 — 플랫폼 운영자만
 }
 
 function blockedPage(): NextResponse {

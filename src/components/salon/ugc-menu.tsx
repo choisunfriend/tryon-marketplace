@@ -11,15 +11,22 @@
 //
 // · 신고: 사유를 고르고 보내면 접수 확인 메시지를 보여 줍니다(/api/reports).
 // · 차단: 그 미용실의 스타일이 바로 목록에서 사라집니다. 차단 목록은 이 기기에만 저장합니다.
+//
+// (2026-12-18) 의상(상품)도 신고 · 신고는 로그인한 손님만
+//   <UgcMenu targetType="product" targetId={p.id} title={p.name} />          // 의상: 신고만 (차단 없음)
+//   <UgcMenu styleId={s.id} salonId={...} salonName={...} onBlock={block} />  // 헤어: 신고 + 미용실 차단
+//   로그인 안 돼 있으면 「신고하기」를 누를 때 로그인 창이 뜨고, 로그인이 끝나면 신고 화면으로 이어집니다.
 // ============================================================================
 
 import { useCallback, useEffect, useState } from "react"
-import { MoreHorizontal } from "lucide-react"
+import { Flag, MoreHorizontal } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { useL } from "@/i18n/use-l"
 import { isClean, REPORT_REASONS, type ReportReason } from "@/lib/ugc-filter"
+import { useRequireLogin } from "@/components/auth/login-prompt"
+import { useCustomer } from "@/store/customer"
 
 const KEY = "stylepeek.blockedSalons"
 
@@ -61,12 +68,25 @@ const REASON_LABEL: Record<ReportReason, [string, string]> = {
   other: ["기타", "Other"],
 }
 
-export function UgcMenu({ styleId, salonId, salonName, onBlock }: {
-  styleId: string
-  salonId: string
+export function UgcMenu(props: {
+  /** 헤어(미용실 스타일) */
+  styleId?: string
+  salonId?: string
   salonName?: string
-  onBlock: (salonId: string) => void
+  onBlock?: (salonId: string) => void
+  /** 의상 등 다른 대상 — 주면 styleId 대신 씀 */
+  targetType?: "salon_style" | "product"
+  targetId?: string
+  title?: string
+  /** "icon"(⋯ 버튼) · "link"(깃발 + 「신고」 글자, 상품 페이지용) */
+  variant?: "icon" | "link"
 }) {
+  const { salonId, salonName, onBlock, variant = "icon" } = props
+  const targetType = props.targetType ?? "salon_style"
+  const targetId = props.targetId ?? props.styleId ?? ""
+  const canBlock = targetType === "salon_style" && !!salonId && !!onBlock
+  const requireLogin = useRequireLogin()
+  const api = useCustomer((s) => s.api)
   const { L } = useL()
   const [open, setOpen] = useState(false)
   const [mode, setMode] = useState<"menu" | "report" | "block" | "done">("menu")
@@ -79,45 +99,61 @@ export function UgcMenu({ styleId, salonId, salonName, onBlock }: {
   async function sendReport() {
     if (!reason) return
     setSending(true)
-    const r = await fetch("/api/reports", {
+    const r = await api("/api/reports", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ targetType: "salon_style", targetId: styleId, salonId, reason, note: note.trim() || undefined }),
-    }).then((x) => x.json()).catch(() => null)
+      body: JSON.stringify({ targetType, targetId, reason, note: note.trim() || undefined }),
+    })
     setSending(false)
-    if (r?.success) setMode("done")
-    else toast.error(L("신고를 보내지 못했어요. 잠시 뒤 다시 해 주세요", "Could not send the report. Please try again"))
+    if (r.ok && r.data.success) setMode("done")
+    else if (r.status === 401) { close(); requireLogin(() => { setMode("report"); setOpen(true) }, L("신고하려면 로그인해 주세요", "Sign in to report")) }
+    else toast.error(r.data.error || L("신고를 보내지 못했어요. 잠시 뒤 다시 해 주세요", "Could not send the report. Please try again"))
   }
 
+  // 신고는 로그인한 손님만 — 로그인 창이 뜨고, 끝나면 신고 화면으로 이어짐
+  const startReport = () => requireLogin(() => { setMode("report"); setOpen(true) }, L("신고하려면 로그인해 주세요", "Sign in to report"))
+
   function doBlock() {
+    if (!salonId || !onBlock) return
     onBlock(salonId)
     close()
     toast.success(L("이 미용실을 차단했어요. 이제 이 미용실의 스타일은 보이지 않아요", "Salon blocked. You won't see its styles any more"))
   }
 
   const name = salonName || L("이 미용실", "this salon")
+  const heading = targetType === "product" ? (props.title || L("이 의상", "This item")) : name
+  const reportLabel = targetType === "product" ? L("이 의상 신고하기", "Report this item") : L("이 스타일 신고하기", "Report this style")
 
   return (
     <>
-      <button
-        type="button"
-        aria-label={L("더 보기", "More")}
-        className="rounded-full p-1.5 hover:bg-black/5"
-        onClick={(e) => { e.stopPropagation(); setOpen(true) }}
-      >
-        <MoreHorizontal className="h-5 w-5" />
-      </button>
+      {variant === "link" ? (
+        <button
+          type="button"
+          className="inline-flex items-center gap-1 text-xs text-muted-foreground underline-offset-2 hover:underline"
+          onClick={(e) => { e.stopPropagation(); startReport() }}
+        >
+          <Flag className="h-3.5 w-3.5" /> {L("신고", "Report")}
+        </button>
+      ) : (
+        <button
+          type="button"
+          aria-label={L("더 보기", "More")}
+          className="rounded-full p-1.5 hover:bg-black/5"
+          onClick={(e) => { e.stopPropagation(); if (canBlock) setOpen(true); else startReport() }}
+        >
+          <MoreHorizontal className="h-5 w-5" />
+        </button>
+      )}
       <Dialog open={open} onOpenChange={(v) => (v ? setOpen(true) : close())}>
         <DialogContent className="max-w-sm" onClick={(e) => e.stopPropagation()}>
           {mode === "menu" && (
             <>
               <DialogHeader>
-                <DialogTitle>{name}</DialogTitle>
+                <DialogTitle>{heading}</DialogTitle>
                 <DialogDescription className="sr-only">{L("신고 또는 차단", "Report or block")}</DialogDescription>
               </DialogHeader>
               <div className="flex flex-col gap-2">
-                <Button variant="outline" onClick={() => setMode("report")}>{L("이 스타일 신고하기", "Report this style")}</Button>
-                <Button variant="destructive" onClick={() => setMode("block")}>{L("이 미용실 차단하기", "Block this salon")}</Button>
+                <Button variant="outline" onClick={() => { setOpen(false); startReport() }}>{reportLabel}</Button>
+                {canBlock && <Button variant="destructive" onClick={() => setMode("block")}>{L("이 미용실 차단하기", "Block this salon")}</Button>}
               </div>
             </>
           )}
@@ -144,7 +180,7 @@ export function UgcMenu({ styleId, salonId, salonName, onBlock }: {
                 />
               </div>
               <div className="flex justify-end gap-2">
-                <Button variant="ghost" onClick={() => setMode("menu")}>{L("뒤로", "Back")}</Button>
+                <Button variant="ghost" onClick={() => (canBlock ? setMode("menu") : close())}>{canBlock ? L("뒤로", "Back") : L("취소", "Cancel")}</Button>
                 <Button disabled={!reason || sending} onClick={sendReport}>{sending ? L("보내는 중…", "Sending…") : L("신고하기", "Submit report")}</Button>
               </div>
             </>
@@ -154,12 +190,12 @@ export function UgcMenu({ styleId, salonId, salonName, onBlock }: {
               <DialogHeader>
                 <DialogTitle>{L("신고가 접수됐어요", "Report received")}</DialogTitle>
                 <DialogDescription>
-                  {L("알려 주셔서 고마워요. 운영팀이 24시간 안에 확인하고, 규정을 어긴 콘텐츠는 삭제하고 올린 미용실은 이용을 제한해요.",
-                    "Thanks for letting us know. We review reports within 24 hours, remove content that breaks our rules and restrict the salon that posted it.")}
+                  {L("알려 주셔서 고마워요. 운영팀이 24시간 안에 확인하고, 규정을 어긴 콘텐츠는 삭제하고 올린 입점사는 이용을 제한해요.",
+                    "Thanks for letting us know. We review reports within 24 hours, remove content that breaks our rules and restrict the seller that posted it.")}
                 </DialogDescription>
               </DialogHeader>
               <div className="flex justify-end gap-2">
-                <Button variant="outline" onClick={() => setMode("block")}>{L("이 미용실도 차단", "Also block this salon")}</Button>
+                {canBlock && <Button variant="outline" onClick={() => setMode("block")}>{L("이 미용실도 차단", "Also block this salon")}</Button>}
                 <Button onClick={close}>{L("확인", "OK")}</Button>
               </div>
             </>

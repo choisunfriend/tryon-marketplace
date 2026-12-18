@@ -2,7 +2,7 @@
 /* eslint-disable @next/next/no-html-link-for-pages, @next/next/no-location-assign-relative-destination -- (2026-11-01) 관리자 화면은 일반 페이지 이동(<a>·location)을 씀 — layout.tsx 설명 */
 
 import { useEffect, useState } from "react"
-import { LayoutDashboard, Package, Users, RefreshCw, LogOut, Store, Wallet, Scissors, MapPin, CalendarDays, UserCog } from "lucide-react"
+import { LayoutDashboard, Package, Users, RefreshCw, LogOut, Store, Wallet, Scissors, MapPin, CalendarDays, UserCog, Flag } from "lucide-react"
 import { TranslateGuard } from "@/components/translate-guard"
 import { LangSwitch } from "@/components/i18n/lang-switch"
 import { useL } from "@/i18n/client"
@@ -16,6 +16,7 @@ import { useL } from "@/i18n/client"
 const adminNav = [
   { ko: "대시보드", en: "Dashboard", href: "/admin", icon: LayoutDashboard },
   { ko: "입점사", en: "Stores", href: "/admin/stores", icon: Store, platform: true },
+  { ko: "신고 처리", en: "Reports", href: "/admin/reports", icon: Flag, platform: true }, // (2026-12-18) App Store 1.2
   { ko: "주문", en: "Orders", href: "/admin/orders", icon: Package },
   { ko: "상품", en: "Products", href: "/admin/products", icon: Package },
   { ko: "정산", en: "Settlements", href: "/admin/settlements", icon: Wallet },
