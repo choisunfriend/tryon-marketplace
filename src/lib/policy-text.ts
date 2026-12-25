@@ -124,18 +124,20 @@ export const POLICIES: Record<string, PolicyDoc> = {
   // ─────────────────────────────────────────────── 개인정보처리방침(전문)
   privacy: {
     title: ["개인정보처리방침", "Privacy Policy"],
-    effective: EFF,
+    effective: ["시행일: 2027년 1월 25일 (시술 평가 추가)", "Effective: January 25, 2027 (visit reviews added)"],
     intro: ["YL Company(이하 \"회사\")는 「개인정보 보호법」 등 관련 법령을 지키며, 회원의 개인정보를 다음과 같이 처리합니다.", "YL Company (\"we\") processes your personal information as described below, in compliance with applicable laws including Korea's Personal Information Protection Act and, where applicable, the EU GDPR."],
     articles: [
       { h: ["1. 처리하는 개인정보와 목적", "1. Information and purposes"], p: [
         ["· 회원 관리: 로그인 계정 고유번호, 이메일·이름(제공 시)", "· Account: sign-in account ID; email and name if provided"],
         ["· 미용실 예약: 이름, 휴대전화번호, 예약 일시, 스타일, 요청사항", "· Bookings: name, phone, date/time, style, notes"],
+        ["· 시술 평가(회원이 직접 남긴 경우): 정해진 항목에서 고른 만족도·가격·모발 특성 등. 목적은 미용실·스타일 추천에 참고할 통계 제공이며, 이름 없이 5명 이상 모인 합계만 AI 에이전트에게 제공합니다", "· Visit reviews (if you leave one): fixed-choice answers such as satisfaction, price and hair traits, used to provide statistics for salon and style recommendations. AI agents receive only totals from 5 or more people, without names"],
         ["· 마케팅(동의한 경우): 이메일, 앱 알림 토큰", "· Marketing (if you opt in): email, push token"],
         ["· 자동 수집: 접속 기록, 기기·앱 버전, 언어 설정", "· Automatically: access logs, device/app version, language"],
         ["※ 헤어스타일 미리보기의 얼굴 사진·분석 결과는 기기 안에서만 처리되며 회사가 수집하지 않습니다. 사진 저장은 회원의 사진 앱에만 저장됩니다.", "※ Face photos and analysis for previews are processed only on your device and never collected by us. Saved images go only to your own photo library."],
       ] },
       { h: ["2. 보유 및 파기", "2. Retention and deletion"], p: [
         ["회원 탈퇴 또는 목적 달성 시 지체 없이 파기합니다. 법령에 따라 보관할 정보: 소비자 불만·분쟁 처리 기록 3년(전자상거래법), 접속 기록 3개월(통신비밀보호법). 결제가 열리면 계약·결제 기록 5년이 추가됩니다.", "Deleted without delay when you delete your account or the purpose is met. Kept where required by law: complaint records 3 years, access logs 3 months (contract/payment records 5 years once payments launch)."],
+        ["시술 평가는 [내 계정 > 내 예약]에서 언제든 지울 수 있습니다. 탈퇴하면 회원과의 연결을 끊어 누구의 평가인지 알 수 없는 상태로 통계에만 남습니다.", "You can delete a visit review any time in Account > My bookings. If you delete your account, the link to you is removed and the answers remain only as statistics."],
       ] },
       { h: ["3. 제3자 제공", "3. Sharing"], p: [
         ["회원이 동의한 경우에만, 예약한 미용실에 예약 정보(이름, 연락처, 일시, 스타일, 요청사항)를 제공합니다. 그 밖에는 법령에 따른 경우를 제외하고 제공하지 않습니다.", "With your consent, we share booking details with the salon you book. We do not otherwise share your data except as required by law."],

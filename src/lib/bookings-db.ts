@@ -209,6 +209,20 @@ export async function setBookingStatus(db: D1Database, id: string, status: Booki
 export async function scrubCustomerBookings(db: D1Database, customerId: string): Promise<void> {
   const today = new Date().toISOString().slice(0, 10)
   const now = new Date().toISOString()
+  // (2026-12-26) 연결을 끊으면 같은 사람인지 알 수 없으므로, 규격 평가는 미용실마다 가장 최근 것 하나만 남김
+  try {
+    await db
+      .prepare(
+        `DELETE FROM service_reviews WHERE booking_id IN (
+           SELECT booking_id FROM (
+             SELECT r.booking_id, ROW_NUMBER() OVER (PARTITION BY r.salon_id ORDER BY r.created_at DESC, r.booking_id) AS n
+               FROM service_reviews r JOIN salon_bookings b ON b.id = r.booking_id WHERE b.customer_id = ?) WHERE n > 1)`
+      )
+      .bind(customerId)
+      .run()
+  } catch {
+    /* 평가 테이블이 아직 없으면(0020 미실행) 지울 것도 없음 */
+  }
   try {
     await db
       .prepare(`UPDATE salon_bookings SET status = 'cancelled', cancelled_by = 'customer', updated_at = ? WHERE customer_id = ? AND date >= ? AND status IN ${LIVE}`)

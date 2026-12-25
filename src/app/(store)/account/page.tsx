@@ -14,6 +14,8 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useAuthGuard } from "@/hooks/use-auth-guard"
 import { useL } from "@/i18n/use-l"
 import { useCustomer } from "@/store/customer"
+import { ReviewDialog } from "@/components/reviews/review-dialog"
+import { visited } from "@/lib/service-reviews"
 
 interface MyBooking {
   id: string
@@ -37,6 +39,7 @@ export default function AccountPage() {
   const [askDelete, setAskDelete] = useState(false)
   const [typed, setTyped] = useState("")
   const [busy, setBusy] = useState(false)
+  const [review, setReview] = useState<MyBooking | null>(null) // (2026-12-26) 규격 평가
 
   const [tick, setTick] = useState(0)
   const load = useCallback(() => setTick((n) => n + 1), [])
@@ -106,9 +109,10 @@ export default function AccountPage() {
                   {b.salon_phone && <p className="text-xs text-muted-foreground">{b.salon_phone}</p>}
                   <p className="text-xs text-muted-foreground">{statusText(b.status)}</p>
                 </div>
-                {(b.status === "requested" || b.status === "confirmed") && (
+                {(b.status === "requested" || b.status === "confirmed") && !visited(b) && (
                   <Button variant="outline" size="sm" onClick={() => cancel(b.id)}>{L("취소", "Cancel")}</Button>
                 )}
+                {visited(b) && <Button variant="outline" size="sm" onClick={() => setReview(b)}>{L("평가", "Review")}</Button>}
               </li>
             ))}
           </ul>
@@ -123,6 +127,8 @@ export default function AccountPage() {
           {L("계정 삭제", "Delete account")}
         </Button>
       </section>
+
+      {review && <ReviewDialog bookingId={review.id} title={[review.salon_name, review.style_name, review.date].filter(Boolean).join(" · ")} onClose={() => setReview(null)} />}
 
       <Dialog open={askDelete} onOpenChange={(o) => { if (!o) setAskDelete(false) }}>
         <DialogContent className="sm:max-w-sm">

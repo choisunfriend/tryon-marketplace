@@ -11,6 +11,7 @@
 
 import { getCloudflareContext } from "@opennextjs/cloudflare"
 import type { D1Database } from "@/lib/products-db"
+import { feedbackFor, feedbackScore, parseProfile, type AgentFeedback } from "@/lib/service-reviews"
 
 export const AGENT_JOB_DAYS = 7
 const MAX_PICK = 3 // 한 작업에 옷·헤어 각각 최대 3개
@@ -285,6 +286,7 @@ export interface AgentHairStyle {
   image: string | null
   salon: { id: string; name: string; address: string | null; distance_km: number | null; is_demo: boolean }
   action: { label: string; url: string }
+  feedback?: AgentFeedback // (2026-12-26) 예약한 손님의 규격 평가 요약 — 검색 결과에만
 }
 
 interface StyleRow {
@@ -377,13 +379,19 @@ export async function searchHairStyles(
     binds.push(near.lat - dLat, near.lat + dLat, near.lng - dLng, near.lng + dLng)
   }
   const limit = clampInt(args.limit, 10, 1, 20)
+  const byFeedback = args.sort === "feedback" // (2026-12-26) 후보 100개까지 보고 평가 순으로
   const r = await db
     .prepare(`${STYLE_SELECT}${where.length ? " AND " + where.join(" AND ") : ""} ORDER BY sa.is_demo, ss.sort, ss.updated_at DESC LIMIT ?`)
-    .bind(...binds, near ? 100 : limit)
+    .bind(...binds, near || byFeedback ? 100 : limit)
     .all<StyleRow>()
   const list = (r.results ?? []).map((row) => toHair(row, origin, near))
   if (near) list.sort((a, b) => (a.salon.distance_km ?? 0) - (b.salon.distance_km ?? 0))
-  return list.slice(0, limit)
+  const picked = byFeedback ? list : list.slice(0, limit)
+  const fb = await feedbackFor(db, picked.map((h) => ({ style_id: h.style_id, salon_id: h.salon.id })), parseProfile(args))
+  const out = picked.map((h) => ({ ...h, feedback: fb.get(h.style_id) }))
+  // 예시 미용실은 늘 뒤로 (sort 는 같은 점수면 원래 순서를 지킴)
+  if (byFeedback) out.sort((a, b) => Number(a.salon.is_demo) - Number(b.salon.is_demo) || feedbackScore(b.feedback) - feedbackScore(a.feedback))
+  return out.slice(0, limit)
 }
 
 async function hairByIds(db: D1Database, origin: string, ids: string[]): Promise<AgentHairStyle[]> {

@@ -52,7 +52,7 @@ const TOOLS = [
     title: "Search salon hairstyles",
     annotations: { title: "Search salon hairstyles", readOnlyHint: true, idempotentHint: true, openWorldHint: false },
     description:
-      "Search hairstyles offered by salons on the Today's Stylepeek salon map. Returns style name, image, price, salon and a booking link (opens the app). Use the style_id values with create_tryon.",
+      "Search hairstyles offered by salons on the Today's Stylepeek salon map. Returns style name, image, price, salon and a booking link (opens the app). Use the style_id values with create_tryon. Each result has `feedback`: totals from fixed-choice reviews by customers who booked. feedback.style is about this style, feedback.salon about the whole salon; null means fewer than 5 reviewers, not a bad result. feedback.style.matched_on lists which hair traits those reviewers share with the customer: if a trait you passed is missing there, say so.",
     inputSchema: {
       type: "object",
       properties: {
@@ -68,6 +68,10 @@ const TOOLS = [
           },
           required: ["lat", "lng"],
         },
+        hair_type: { type: "string", enum: ["straight", "wavy", "curly"], description: "The customer's hair, if they told you. Do not guess. Narrows feedback to similar hair; does not filter results." },
+        thickness: { type: "string", enum: ["fine", "medium", "coarse"], description: "Strand thickness, if known" },
+        density: { type: "string", enum: ["low", "medium", "high"], description: "Hair density, if known" },
+        sort: { type: "string", enum: ["default", "feedback"], default: "default", description: "'feedback' puts better-reviewed styles first" },
         limit: { type: "integer", minimum: 1, maximum: 20, default: 10 },
       },
     },
