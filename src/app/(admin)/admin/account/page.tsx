@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react"
 import { PageHeader } from "@/components/ui/page-header"
 import { useL } from "@/i18n/client"
+import { StoreUsers } from "@/components/admin/store-users"
 
 // (2026-12-12) 내 계정 — 비밀번호 · 개인정보(로그인 이메일 · 담당자 이름·연락처·연락 이메일) 변경
 //   서버: GET/PATCH /api/admin/account · 무엇을 바꾸든 현재 비밀번호 확인
@@ -12,7 +13,7 @@ type Account = {
   env: boolean
   role: "platform" | "owner" | "staff"
   email: string | null
-  store: { name: string; contactName: string; contactPhone: string; contactEmail: string; canEdit: boolean } | null
+  store: { id: string; name: string; contactName: string; contactPhone: string; contactEmail: string; canEdit: boolean } | null
 }
 
 const input = "w-full rounded-md border px-3 py-2 text-sm"
@@ -43,6 +44,12 @@ export default function AccountPage() {
         <>
           <ProfileForm acc={acc} onSaved={setAcc} />
           <PasswordForm />
+          {acc.role === "owner" && acc.store && (
+            <section className="space-y-4 rounded-lg border bg-white p-6">
+              <h2 className="text-lg font-semibold">{L("직원 계정", "Staff accounts")}</h2>
+              <StoreUsers storeId={acc.store.id} staffOnly />
+            </section>
+          )}
         </>
       )}
     </div>
@@ -137,7 +144,7 @@ function PasswordForm() {
     setBusy(true)
     try {
       await patch({ currentPassword: cur, newPassword: next })
-      setMsg({ ok: true, text: L("비밀번호를 바꿨습니다. 다음 로그인부터 새 비밀번호를 쓰세요.", "Password changed. Use the new password next time you sign in.") })
+      setMsg({ ok: true, text: L("비밀번호를 바꿨습니다. 앱과 다른 기기에서는 새 비밀번호로 다시 로그인해야 합니다.", "Password changed. Sign in again with the new password in the app and on other devices.") })
       setNext(""); setAgain("")
     } catch (err) {
       setMsg({ ok: false, text: err instanceof Error ? err.message : "error" })

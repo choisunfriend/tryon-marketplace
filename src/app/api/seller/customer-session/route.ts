@@ -11,7 +11,7 @@ import { bi } from "@/i18n/l"
 import { clientInfo } from "@/lib/customer-auth"
 import { AccountError, sellerCustomerSession } from "@/lib/customers-db"
 import { getProductsDb } from "@/lib/products-db"
-import { getAdminSession } from "@/lib/security"
+import { getAdminSession, sessionMatchesPassword } from "@/lib/security"
 
 const noStore = { "Cache-Control": "no-store" }
 const fail = (error: string, status = 400) => NextResponse.json({ success: false, error }, { status, headers: noStore })
@@ -22,8 +22,9 @@ async function handlePOST(request: Request) {
   if (session.uid === "env") return fail(bi("이 계정은 쇼핑용 계정을 만들 수 없어요", "This account can't shop"), 403)
   const db = await getProductsDb()
   if (!db) return fail(bi("서버 설정 오류(DB)", "Server configuration error (DB)"), 503)
-  const u = await db.prepare(`SELECT id, email, disabled FROM store_users WHERE id = ?`).bind(session.uid).first<{ id: string; email: string; disabled: number }>()
+  const u = await db.prepare(`SELECT id, email, disabled, password_hash FROM store_users WHERE id = ?`).bind(session.uid).first<{ id: string; email: string; disabled: number; password_hash: string }>()
   if (!u || u.disabled) return fail(bi("계정이 없거나 사용 중지되었습니다", "The account doesn't exist or is disabled"), 401)
+  if (!(await sessionMatchesPassword(session, u.password_hash))) return fail(bi("비밀번호가 바뀌었습니다. 다시 로그인해 주세요", "The password was changed. Please sign in again"), 401)
   let platform: "ios" | "android" = "android"
   try { if (((await request.json()) as { platform?: unknown }).platform === "ios") platform = "ios" } catch { /* android */ }
   try {

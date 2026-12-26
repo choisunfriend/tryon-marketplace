@@ -17,6 +17,9 @@ function LoginForm() {
   const [password, setPassword] = useState("")
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
+  // (2026-12-26) 거절된 신청 — 방금 확인된 이메일·비밀번호로 신청 정보를 지울 수 있게
+  const [rejected, setRejected] = useState<{ email: string; password: string } | null>(null)
+  const [notice, setNotice] = useState("")
 
   // 로그인 뒤 돌아갈 곳은 /admin 아래로만 (외부 주소로 튕기는 open redirect 방지)
   const nextRaw = params.get("next") ?? "/admin"
@@ -25,20 +28,37 @@ function LoginForm() {
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setBusy(true)
-    setError("")
+    setError(""); setNotice(""); setRejected(null)
     try {
       const res = await fetch("/api/admin/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: email.trim(), password }),
       })
-      const data = (await res.json().catch(() => ({}))) as { success?: boolean; error?: string }
+      const data = (await res.json().catch(() => ({}))) as { success?: boolean; error?: string; code?: string }
+      if (data.code === "rejected") setRejected({ email: email.trim(), password })
       if (!res.ok || !data.success) throw new Error(data.error ?? `HTTP ${res.status}`)
       // (2026-11-01) #뒤(앱의 「미용실에 올리기」가 넘긴 스타일)는 로그인 뒤에도 이어 붙임
       window.location.href = next + (/^\/admin\/salons\/upload$/.test(next) ? window.location.hash : "")
     } catch (err) {
       setError(err instanceof Error ? err.message : L("로그인 실패", "Sign-in failed"))
       setPassword("")
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function erase() {
+    if (!rejected || !window.confirm(L("신청 정보와 계정을 지울까요? 되돌릴 수 없습니다.", "Erase your application and account? This can't be undone."))) return
+    setBusy(true)
+    try {
+      const res = await fetch("/api/seller/application", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...rejected, confirm: "DELETE" }) })
+      const data = (await res.json().catch(() => ({}))) as { success?: boolean; error?: string }
+      if (!res.ok || !data.success) throw new Error(data.error ?? `HTTP ${res.status}`)
+      setRejected(null); setError(""); setEmail("")
+      setNotice(L("신청 정보를 지웠습니다. 같은 이메일로 다시 신청할 수 있어요.", "Your application was erased. You can apply again with the same email."))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "error")
     } finally {
       setBusy(false)
     }
@@ -70,6 +90,12 @@ function LoginForm() {
       />
       <p className="text-xs text-muted-foreground">{L("플랫폼 운영자 비상 로그인은 이메일을 비우고 비밀번호만 넣으세요.", "For platform operator emergency sign-in, leave the email empty and enter only the password.")}</p>
       {error && <p className="text-sm text-red-600">{error}</p>}
+      {notice && <p className="text-sm text-green-700">{notice}</p>}
+      {rejected && (
+        <button type="button" disabled={busy} onClick={erase} className="w-full rounded-md border border-red-300 px-3 py-2 text-sm text-red-700 disabled:opacity-50">
+          {L("신청 정보 지우고 다시 신청하기", "Erase my application and start over")}
+        </button>
+      )}
       <button
         type="submit"
         disabled={busy || !password}
@@ -77,7 +103,8 @@ function LoginForm() {
       >
         {busy ? L("확인 중…", "Checking…") : L("로그인", "Sign in")}
       </button>
-      <p className="text-center text-sm">
+      <p className="flex justify-center gap-4 text-sm">
+        <a href="/seller/forgot" className="underline">{L("비밀번호 찾기", "Forgot password?")}</a>
         <a href="/seller/apply" className="underline">{L("입점 신청하기", "Apply as a seller")}</a>
       </p>
     </form>

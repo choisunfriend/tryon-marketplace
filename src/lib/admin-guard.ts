@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { bi } from "@/i18n/l"
 import { folderOwner, getProductsDb, type D1Database } from "@/lib/products-db"
-import { folderHasStorePrefix, getAdminSession, isSameOriginWrite, type AdminSession } from "@/lib/security"
+import { folderHasStorePrefix, getAdminSession, isSameOriginWrite, sessionMatchesPassword, type AdminSession } from "@/lib/security"
 
 // ============================================================================
 // (2026-11-01) 관리자 API 공용 문지기
@@ -37,13 +37,14 @@ export async function requireAdmin(
   if (session.uid !== "env") {
     const row = await db
       .prepare(
-        `SELECT u.disabled AS disabled, s.status AS status
+        `SELECT u.disabled AS disabled, u.password_hash AS password_hash, s.status AS status
            FROM store_users u LEFT JOIN stores s ON s.id = u.store_id
           WHERE u.id = ?`
       )
       .bind(session.uid)
-      .first<{ disabled: number; status: string | null }>()
+      .first<{ disabled: number; password_hash: string; status: string | null }>()
     if (!row || row.disabled) return { err: fail(bi("계정이 없거나 사용 중지되었습니다", "The account doesn't exist or is disabled"), 401) }
+    if (!(await sessionMatchesPassword(session, row.password_hash))) return { err: fail(bi("비밀번호가 바뀌었습니다. 다시 로그인해 주세요", "The password was changed. Please sign in again"), 401) }
     if (session.role !== "platform" && row.status !== "active") {
       return { err: fail(bi("입점사가 영업 중(active)이 아닙니다", "The store is not active"), 403) }
     }

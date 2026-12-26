@@ -14,7 +14,7 @@ import { getCloudflareContext } from "@opennextjs/cloudflare"
 import { withLang } from "@/i18n/api"
 import { bi } from "@/i18n/l"
 import { getProductsDb } from "@/lib/products-db"
-import { createAdminSession, verifyPassword } from "@/lib/security"
+import { createAdminSession, passwordTag, verifyPassword } from "@/lib/security"
 import { findUserByEmail, getStore, touchLogin } from "@/lib/stores-db"
 
 const noStore = { "Cache-Control": "no-store" }
@@ -52,22 +52,31 @@ async function handlePOST(request: Request) {
 
   const user = await findUserByEmail(db, email).catch(() => null)
   const ok = await verifyPassword(password, user?.password_hash ?? FAKE_HASH)
-  const bad = () => fail(bi("이메일 또는 비밀번호가 올바르지 않습니다", "Incorrect email or password"), 401)
+  const bad = () => fail(bi("이메일 또는 비밀번호가 올바르지 않습니다. 비밀번호를 잊었다면 웹 판매자 로그인 화면에서 다시 정할 수 있어요", "Incorrect email or password. Forgot it? Reset it on the web partner sign-in page"), 401)
   if (!user || !ok || user.disabled) { await new Promise((r) => setTimeout(r, 400)); return bad() }
 
   let status: "active" | "pending" = "active"
   let who
   if (user.role === "platform") {
-    who = { uid: user.id, role: "platform" as const, sid: null, slug: null }
+    who = { uid: user.id, role: "platform" as const, sid: null, slug: null, v: await passwordTag(user.password_hash) }
   } else {
     const store = user.store_id ? await getStore(db, user.store_id) : null
     if (!store) return bad()
     if (store.review_status === "rejected") {
-      return fail(bi(`입점 신청이 승인되지 않았습니다${store.review_note ? ` — ${store.review_note}` : ""}`, `Your store application was not approved${store.review_note ? ` — ${store.review_note}` : ""}`), 403)
+      // (2026-12-26) code: 앱이 「신청 정보 지우기」(DELETE /api/seller/application)를 보여 줄 때 씀
+      const why = store.review_note ? ` — ${store.review_note}` : ""
+      return NextResponse.json(
+        {
+          success: false,
+          code: "rejected",
+          error: bi(`입점 신청이 승인되지 않았습니다${why}. 웹 판매자 로그인 화면에서 신청 정보를 지우고 다시 신청할 수 있어요`, `Your store application was not approved${why}. You can erase it on the web partner sign-in page and apply again`),
+        },
+        { status: 403, headers: noStore }
+      )
     }
     if (store.status === "suspended") return fail(bi("정지된 입점사입니다", "This store is suspended"), 403)
     status = store.status === "active" ? "active" : "pending"
-    who = { uid: user.id, role: user.role, sid: store.id, slug: store.slug }
+    who = { uid: user.id, role: user.role, sid: store.id, slug: store.slug, v: await passwordTag(user.password_hash) }
   }
 
   // (2026-12-02) 업종 — 앱 첫 화면에 미용실 기능(헤어스타일 만들기·예약)·옷가게 기능(판매·상품)을 나눠 보여 줌

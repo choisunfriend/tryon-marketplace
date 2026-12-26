@@ -3,6 +3,7 @@ import { getProductsDb } from "@/lib/products-db"
 import { isSameOriginWrite, MIN_PASSWORD } from "@/lib/security"
 import { COUNTRIES } from "@/lib/countries"
 import { createApplication, EMAIL_RE, SLUG_RE } from "@/lib/stores-db"
+import { withLang } from "@/i18n/api"
 
 // ============================================================================
 // (2026-11-01) 입점 신청 — POST /api/seller/apply (누구나)
@@ -55,7 +56,7 @@ async function verifyTurnstile(token: string, ip: string): Promise<boolean> {
   }
 }
 
-export async function POST(request: Request) {
+async function handlePOST(request: Request) {
   if (!isSameOriginWrite(request)) return fail("허용되지 않은 요청 출처입니다", 403)
 
   const ip = request.headers.get("cf-connecting-ip") ?? "unknown"
@@ -137,3 +138,6 @@ export async function POST(request: Request) {
   }
   return NextResponse.json({ success: true }, { status: 201, headers: { "Cache-Control": "no-store" } })
 }
+
+// (2026-12-26) withLang 이 빠져 있어 stores-db 의 오류가 한국어·영어가 붙은 채로 보였음
+export const POST = withLang(handlePOST)

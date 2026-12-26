@@ -9,7 +9,7 @@ import { withLang } from "@/i18n/api"
 import { bi } from "@/i18n/l"
 import { getProductsDb } from "@/lib/products-db"
 import { registerDevice, unregisterDevice } from "@/lib/push"
-import { ADMIN_APP_SESSION_SECONDS, createAdminSession, getAdminSession } from "@/lib/security"
+import { ADMIN_APP_SESSION_SECONDS, createAdminSession, getAdminSession, passwordTag, sessionMatchesPassword } from "@/lib/security"
 
 const noStore = { "Cache-Control": "no-store" }
 const fail = (error: string, status = 400) => NextResponse.json({ success: false, error }, { status, headers: noStore })
@@ -21,10 +21,12 @@ async function who(request: Request) {
   const db = await getProductsDb()
   if (!db) return { err: fail(bi("서버 설정 오류(DB)", "Server configuration error (DB)"), 503) }
   if (session.uid !== "env") {
-    const u = await db.prepare(`SELECT disabled FROM store_users WHERE id = ?`).bind(session.uid).first<{ disabled: number }>()
+    const u = await db.prepare(`SELECT disabled, password_hash FROM store_users WHERE id = ?`).bind(session.uid).first<{ disabled: number; password_hash: string }>()
     if (!u || u.disabled) return { err: fail(bi("계정이 없거나 사용 중지되었습니다", "The account doesn't exist or is disabled"), 401) }
+    if (!(await sessionMatchesPassword(session, u.password_hash))) return { err: fail(bi("비밀번호가 바뀌었습니다. 다시 로그인해 주세요", "The password was changed. Please sign in again"), 401) }
+    return { session, db, v: await passwordTag(u.password_hash) }
   }
-  return { session, db }
+  return { session, db, v: undefined }
 }
 
 async function body(request: Request): Promise<{ token?: unknown; platform?: unknown }> {
@@ -47,9 +49,10 @@ async function handlePOST(request: Request) {
   //   → 한 달에 한 번이라도 앱을 열면 다시 로그인할 일이 없음
   let renewed: string | null = null
   const left = g.session.exp - Math.floor(Date.now() / 1000)
-  if (left < ADMIN_APP_SESSION_SECONDS / 2) {
+  //   (2026-12-26) 비밀번호 표시(v)가 없는 예전 토큰도 바로 새 것으로 바꿈
+  if (left < ADMIN_APP_SESSION_SECONDS / 2 || (g.v && !g.session.v)) {
     const { uid, role, sid, slug } = g.session
-    renewed = await createAdminSession({ uid, role, sid, slug } as Parameters<typeof createAdminSession>[0], { app: true }).catch(() => null)
+    renewed = await createAdminSession({ uid, role, sid, slug, v: g.v } as Parameters<typeof createAdminSession>[0], { app: true }).catch(() => null)
   }
   return NextResponse.json({ success: true, ...(renewed ? { token: renewed } : {}) }, { headers: noStore })
 }

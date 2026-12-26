@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server"
 import { fail, noStore, requireAdmin } from "@/lib/admin-guard"
 import { MIN_PASSWORD } from "@/lib/security"
-import { addStoreUser, EMAIL_RE, getStore } from "@/lib/stores-db"
+import { addStoreUser, EMAIL_RE, getStore, listStoreUsers } from "@/lib/stores-db"
 import { withLang } from "@/i18n/api"
 import { bi } from "@/i18n/l"
 
+// (2026-12-26) GET 계정 목록 — 플랫폼 운영자 · 그 입점사 대표
 // (2026-11-01) 입점사 계정 추가 — POST { email, password, role: "owner" | "staff" }
 //   · 플랫폼 운영자: 어느 입점사든
 //   · 입점사 owner: 자기 입점사에 staff 만
@@ -43,4 +44,13 @@ async function handlePOST(request: Request, ctx: Ctx) {
   }
 }
 
+async function handleGET(request: Request, ctx: Ctx) {
+  const g = await requireAdmin(request)
+  if ("err" in g) return g.err
+  const { id } = await ctx.params
+  if (g.session.role !== "platform" && (g.session.role !== "owner" || g.session.sid !== id)) return fail(bi("권한이 없습니다", "No permission"), 403)
+  return NextResponse.json({ success: true, users: await listStoreUsers(g.db, id) }, { headers: noStore })
+}
+
+export const GET = withLang(handleGET)
 export const POST = withLang(handlePOST)

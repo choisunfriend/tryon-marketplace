@@ -11,6 +11,7 @@
 //          (전자상거래법 거래 기록 5년) · 기록이 없으면 그것도 지움
 //   지운 계정의 세션 토큰은 다음 요청에서 바로 막힘 — admin-guard·seller/push 가 매번 store_users 를 다시 봄
 // ============================================================================
+import { scrubCustomerBookings } from "@/lib/bookings-db"
 import type { D1Database } from "@/lib/products-db"
 
 async function run(db: D1Database, sql: string, ...args: unknown[]): Promise<void> {
@@ -33,7 +34,50 @@ async function hasMoneyRecords(db: D1Database, storeId: string): Promise<boolean
   return false
 }
 
+/** (2026-12-26) 판매자 앱이 자동으로 만든 쇼핑용 손님 계정(seller_customers) — 판매자 계정을 지울 때 같이 지움
+ *  손님 앱에서 따로 가입한 간편로그인 계정은 여기에 짝지어 있지 않으므로 그대로 남음 */
+async function deleteSellerCustomer(db: D1Database, userId: string): Promise<void> {
+  let row: { customer_id: string } | null = null
+  try {
+    row = await db.prepare(`SELECT customer_id FROM seller_customers WHERE store_user_id = ?`).bind(userId).first<{ customer_id: string }>()
+  } catch { return /* 표가 아직 없음 */ }
+  if (!row) return
+  const id = row.customer_id
+  await scrubCustomerBookings(db, id)
+  for (const t of ["customer_consents", "customer_wishlist", "customer_sessions", "customer_identities"]) await run(db, `DELETE FROM ${t} WHERE customer_id = ?`, id)
+  await run(db, `DELETE FROM customers WHERE id = ?`, id)
+  await run(db, `DELETE FROM seller_customers WHERE store_user_id = ?`, userId)
+}
+
+/** (2026-12-26) 계정 중지·재개 — 중지하면 관리자·앱은 다음 요청에서, 알림과 쇼핑용 로그인은 바로 끊김 */
+export async function setUserDisabled(db: D1Database, userId: string, disabled: boolean): Promise<void> {
+  await run(db, `UPDATE store_users SET disabled = ? WHERE id = ?`, disabled ? 1 : 0, userId)
+  if (!disabled) return
+  await run(db, `DELETE FROM push_devices WHERE user_id = ?`, userId)
+  await run(db, `DELETE FROM customer_sessions WHERE customer_id IN (SELECT customer_id FROM seller_customers WHERE store_user_id = ?)`, userId)
+}
+
+/** (2026-12-26) 거절된 입점 신청의 정보 지우기 — 같은 이메일·스토어 주소로 다시 신청할 수 있게 줄까지 지움
+ *  이미 상품·매장·정산 기록이 달려 있으면(운영 중 만들어진 것) 줄은 못 지우므로 탈퇴와 똑같이 처리 */
+export async function eraseRejectedStore(db: D1Database, storeId: string): Promise<void> {
+  for (const t of ["products", "salons", "shops", "ledger_entries", "payouts"]) {
+    let used = false
+    try {
+      used = !!(await db.prepare(`SELECT 1 AS x FROM ${t} WHERE store_id = ? LIMIT 1`).bind(storeId).first<{ x: number }>())
+    } catch (e) {
+      if (!/no such table/i.test(String((e as Error)?.message || e))) throw e
+    }
+    if (used) { await withdrawStore(db, storeId); return }
+  }
+  const users = await db.prepare(`SELECT id FROM store_users WHERE store_id = ?`).bind(storeId).all<{ id: string }>()
+  for (const u of users.results ?? []) await deleteSellerCustomer(db, u.id)
+  await run(db, `DELETE FROM push_devices WHERE store_id = ?`, storeId)
+  await run(db, `DELETE FROM store_users WHERE store_id = ?`, storeId)
+  await run(db, `DELETE FROM stores WHERE id = ? AND review_status = 'rejected'`, storeId)
+}
+
 export async function deleteStaffUser(db: D1Database, userId: string): Promise<void> {
+  await deleteSellerCustomer(db, userId)
   await run(db, `DELETE FROM push_devices WHERE user_id = ?`, userId)
   await run(db, `DELETE FROM store_users WHERE id = ? AND role = 'staff'`, userId)
 }
@@ -56,6 +100,8 @@ export async function withdrawStore(db: D1Database, storeId: string): Promise<{ 
   await run(db, `UPDATE shops SET status = 'hidden' WHERE store_id = ?`, storeId)
   await run(db, `UPDATE products SET status = 'archived' WHERE store_id = ?`, storeId)
   // ③ 기기·계정
+  const users = await db.prepare(`SELECT id FROM store_users WHERE store_id = ?`).bind(storeId).all<{ id: string }>()
+  for (const u of users.results ?? []) await deleteSellerCustomer(db, u.id) // (2026-12-26) 쇼핑용 손님 계정도
   await run(db, `DELETE FROM push_devices WHERE store_id = ?`, storeId)
   await run(db, `DELETE FROM store_users WHERE store_id = ?`, storeId)
   // ④ 입점사 줄 — 정지 + 개인 연락처 지움

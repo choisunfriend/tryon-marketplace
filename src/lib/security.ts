@@ -75,6 +75,7 @@ export interface AdminSession {
   slug: string | null // 입점사 slug (R2 폴더 앞머리 확인용)
   exp: number
   app?: boolean // (2026-12-01) 판매자 앱 세션(Bearer) — 쿠키로는 못 씀
+  v?: string // (2026-12-26) 로그인할 때의 비밀번호 표시 — 비밀번호가 바뀌면 달라져 예전 로그인이 끊김 (예전 토큰엔 없음)
 }
 
 function b64urlEncode(text: string): string {
@@ -119,14 +120,56 @@ export async function verifyAdminSession(token: string | undefined | null): Prom
     if (typeof p.exp !== "number" || p.exp < Math.floor(Date.now() / 1000)) return null
     if (typeof p.uid !== "string") return null
     const app = p.a === 1
-    if (p.role === "platform") return { uid: p.uid, role: "platform", sid: null, slug: null, exp: p.exp, app }
+    const v = typeof p.v === "string" ? p.v : undefined
+    if (p.role === "platform") return { uid: p.uid, role: "platform", sid: null, slug: null, exp: p.exp, app, v }
     if ((p.role === "owner" || p.role === "staff") && typeof p.sid === "string" && typeof p.slug === "string") {
-      return { uid: p.uid, role: p.role, sid: p.sid, slug: p.slug, exp: p.exp, app }
+      return { uid: p.uid, role: p.role, sid: p.sid, slug: p.slug, exp: p.exp, app, v }
     }
     return null
   } catch {
     return null
   }
+}
+
+// ----------------------------------------------------------------------------
+// (2026-12-26) 비밀번호가 바뀌면 다른 기기의 로그인을 끊음 · 비밀번호 재설정 링크 — DB 표를 새로 만들지 않음
+//   passwordTag       비밀번호 해시에서 만든 짧은 표시. 세션에 담아 두고 요청마다 지금 값과 비교
+//   재설정 토큰       "{base64url({u,e})}.{HMAC}" — 서명에 지금 비밀번호 해시를 섞음
+//                     → 한 번 바꾸면 해시가 달라져 같은 링크는 저절로 못 씀(1회용)
+// ----------------------------------------------------------------------------
+export async function passwordTag(passwordHash: string): Promise<string> {
+  return (await hmac(sessionSecret() ?? "", `pwtag|${passwordHash}`)).slice(0, 16)
+}
+
+/** 표시가 없는 예전 세션은 만료(최대 30일)까지 통과 — 앱은 다음에 열 때 새 토큰으로 바뀜(seller/push) */
+export async function sessionMatchesPassword(session: AdminSession, passwordHash: string): Promise<boolean> {
+  return !session.v || session.v === (await passwordTag(passwordHash))
+}
+
+export async function createResetToken(uid: string, passwordHash: string, seconds: number): Promise<string | null> {
+  const secret = sessionSecret()
+  if (!secret) return null
+  const body = b64urlEncode(JSON.stringify({ u: uid, e: Math.floor(Date.now() / 1000) + seconds }))
+  return `${body}.${await hmac(secret, `pwreset|${body}|${passwordHash}`)}`
+}
+
+/** 서명 확인 전 — 어느 계정 것인지 꺼내기만 함. 반드시 checkResetToken 으로 확인한 뒤에 씀 */
+export function resetTokenUid(token: string): string | null {
+  if (token.length > 1024 || !/^[A-Za-z0-9_-]+\.[0-9a-f]{64}$/.test(token)) return null
+  try {
+    const p = JSON.parse(b64urlDecode(token.split(".")[0])) as { u?: unknown; e?: unknown }
+    if (typeof p.u !== "string" || typeof p.e !== "number" || p.e < Math.floor(Date.now() / 1000)) return null
+    return p.u
+  } catch {
+    return null
+  }
+}
+
+export async function checkResetToken(token: string, passwordHash: string): Promise<boolean> {
+  const secret = sessionSecret()
+  if (!secret || !resetTokenUid(token)) return false
+  const [body, sig] = token.split(".")
+  return safeEqual(sig, await hmac(secret, `pwreset|${body}|${passwordHash}`))
 }
 
 // ----------------------------------------------------------------------------

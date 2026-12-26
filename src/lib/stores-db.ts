@@ -191,7 +191,7 @@ export async function createApplication(db: D1Database, a: Application) {
   const country = countryOf(a.country)
   if (!country) throw new Error(bi("지원하지 않는 나라입니다", "That country isn't supported"))
   if (await db.prepare(`SELECT 1 FROM stores WHERE slug = ?`).bind(a.slug).first()) throw new Error(bi("이미 쓰는 주소(slug)입니다", "That address (slug) is already in use"))
-  if (await findUserByEmail(db, a.email)) throw new Error(bi("이미 가입된 이메일입니다", "That email is already registered"))
+  if (await findUserByEmail(db, a.email)) throw new Error(bi("이미 가입된 이메일입니다. 거절된 신청이라면 판매자 로그인 화면에서 신청 정보를 지운 뒤 다시 신청해 주세요", "That email is already registered. If your application was rejected, erase it from the seller sign-in page and apply again"))
 
   const now = new Date().toISOString()
   const storeId = crypto.randomUUID()
@@ -235,4 +235,31 @@ export async function reviewStore(db: D1Database, id: string, decision: "approve
           .run()
   if (!r.meta?.changes) return null
   return getStore(db, id)
+}
+
+// ----------------------------------------------------------------------------
+// (2026-12-26) 계정 목록·중지 — 입점사 계정(대표·직원)
+// ----------------------------------------------------------------------------
+export interface StoreUserItem {
+  id: string
+  email: string
+  role: AdminRole
+  disabled: number
+  created_at: string
+  last_login_at: string | null
+}
+
+export async function listStoreUsers(db: D1Database, storeId: string) {
+  const r = await db
+    .prepare(`SELECT id, email, role, disabled, created_at, last_login_at FROM store_users WHERE store_id = ? ORDER BY role, created_at`)
+    .bind(storeId)
+    .all<StoreUserItem>()
+  return r.results ?? []
+}
+
+export async function getStoreUser(db: D1Database, storeId: string, userId: string) {
+  return db
+    .prepare(`SELECT id, store_id, email, password_hash, role, disabled FROM store_users WHERE id = ? AND store_id = ?`)
+    .bind(userId, storeId)
+    .first<StoreUserRow>()
 }

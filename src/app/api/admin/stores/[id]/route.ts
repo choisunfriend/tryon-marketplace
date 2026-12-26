@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { fail, noStore, requireAdmin } from "@/lib/admin-guard"
-import { STORE_STATUSES, updateStore, type StoreStatus } from "@/lib/stores-db"
+import { getStore, STORE_STATUSES, updateStore, type StoreStatus } from "@/lib/stores-db"
+import { eraseRejectedStore } from "@/lib/store-withdraw"
 import { withLang } from "@/i18n/api"
 import { bi } from "@/i18n/l"
 
@@ -50,4 +51,22 @@ async function handlePATCH(request: Request, ctx: Ctx) {
   }
 }
 
+// (2026-12-26) DELETE — 거절된 신청의 정보 지우기 (거절된 것만)
+async function handleDELETE(request: Request, ctx: Ctx) {
+  const g = await requireAdmin(request, { write: true, platform: true })
+  if ("err" in g) return g.err
+  const { id } = await ctx.params
+  const store = /^[A-Za-z0-9_-]{1,80}$/.test(id) ? await getStore(g.db, id) : null
+  if (!store) return fail(bi("입점사가 없습니다", "Store not found"), 404)
+  if (store.review_status !== "rejected") return fail(bi("거절된 신청만 지울 수 있습니다", "Only rejected applications can be erased"), 409)
+  try {
+    await eraseRejectedStore(g.db, id)
+  } catch (e) {
+    console.error("[admin/stores] erase failed", e)
+    return fail(bi("지우지 못했습니다", "Couldn't erase"), 500)
+  }
+  return NextResponse.json({ success: true }, { headers: noStore })
+}
+
 export const PATCH = withLang(handlePATCH)
+export const DELETE = withLang(handleDELETE)

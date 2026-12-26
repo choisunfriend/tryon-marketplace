@@ -12,7 +12,7 @@ import { NextResponse } from "next/server"
 import { withLang } from "@/i18n/api"
 import { bi } from "@/i18n/l"
 import { fail, noStore, requireAdmin } from "@/lib/admin-guard"
-import { hashPassword, MIN_PASSWORD, verifyPassword } from "@/lib/security"
+import { ADMIN_SESSION_SECONDS, adminCookie, createAdminSession, hashPassword, MIN_PASSWORD, passwordTag, verifyPassword } from "@/lib/security"
 import { EMAIL_RE, getStore } from "@/lib/stores-db"
 
 type UserRow = { id: string; store_id: string | null; email: string; role: string; password_hash: string }
@@ -42,6 +42,7 @@ async function handleGET(request: Request) {
       email: user.email,
       store: store
         ? {
+            id: store.id,
             name: store.name,
             contactName: store.contact_name ?? "",
             contactPhone: store.contact_phone ?? "",
@@ -101,6 +102,7 @@ async function handlePATCH(request: Request) {
   if (contactEmail && !EMAIL_RE.test(contactEmail)) return fail(bi("연락 이메일 형식이 올바르지 않습니다", "Invalid contact email"))
 
   // ── 저장
+  let newHash = ""
   if (!newPassword && !emailChanged && !contactTouched) return fail(bi("바뀐 내용이 없습니다", "Nothing to change"))
   try {
     if (contactTouched) {
@@ -112,12 +114,22 @@ async function handlePATCH(request: Request) {
       await db.prepare(`UPDATE stores SET ${sets.join(", ")}, updated_at = ? WHERE id = ?`).bind(...vals, new Date().toISOString(), user.store_id).run()
     }
     if (emailChanged) await db.prepare(`UPDATE store_users SET email = ? WHERE id = ?`).bind(email, user.id).run()
-    if (newPassword) await db.prepare(`UPDATE store_users SET password_hash = ? WHERE id = ?`).bind(await hashPassword(newPassword), user.id).run()
+    if (newPassword) {
+      newHash = await hashPassword(newPassword)
+      await db.prepare(`UPDATE store_users SET password_hash = ? WHERE id = ?`).bind(newHash, user.id).run()
+    }
   } catch (e) {
     console.error("[admin/account] update failed", e)
     return fail(bi("저장하지 못했습니다. 잠시 뒤 다시 해 주세요", "Couldn't save. Please try again shortly"), 500)
   }
-  return NextResponse.json({ success: true, passwordChanged: !!newPassword, emailChanged }, { headers: noStore })
+  // (2026-12-26) 비밀번호가 바뀌면 다른 기기 로그인은 모두 끊김 — 지금 쓰는 이 로그인만 새로 만들어 이어 줌
+  const headers: Record<string, string> = { ...noStore }
+  let token: string | null = null
+  if (newHash) {
+    token = await createAdminSession({ uid: session.uid, role: session.role, sid: session.sid, slug: session.slug, v: await passwordTag(newHash) }, { app: session.app })
+    if (token && !session.app) headers["Set-Cookie"] = adminCookie(token, ADMIN_SESSION_SECONDS)
+  }
+  return NextResponse.json({ success: true, passwordChanged: !!newPassword, emailChanged, ...(token && session.app ? { token } : {}) }, { headers })
 }
 
 export const GET = withLang(handleGET)

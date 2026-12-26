@@ -12,7 +12,7 @@ import { NextResponse } from "next/server"
 import { withLang } from "@/i18n/api"
 import { bi } from "@/i18n/l"
 import { getProductsDb } from "@/lib/products-db"
-import { getAdminSession, isSameOriginWrite, verifyPassword } from "@/lib/security"
+import { getAdminSession, isSameOriginWrite, sessionMatchesPassword, verifyPassword } from "@/lib/security"
 import { deleteStaffUser, withdrawStore } from "@/lib/store-withdraw"
 
 const noStore = { "Cache-Control": "no-store" }
@@ -43,6 +43,7 @@ async function handleDELETE(request: Request) {
     .bind(session.uid)
     .first<{ id: string; store_id: string | null; role: string; password_hash: string }>()
   if (!user) return fail(bi("계정이 없습니다", "The account doesn't exist"), 401)
+  if (!(await sessionMatchesPassword(session, user.password_hash))) return fail(bi("비밀번호가 바뀌었습니다. 다시 로그인해 주세요", "The password was changed. Please sign in again"), 401)
   if (!(await verifyPassword(password, user.password_hash))) {
     await new Promise((r) => setTimeout(r, 400))
     return fail(bi("비밀번호가 올바르지 않습니다", "Incorrect password"), 401)

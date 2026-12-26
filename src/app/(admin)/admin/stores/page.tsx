@@ -1,6 +1,7 @@
 "use client"
 
-import { FormEvent, useCallback, useEffect, useState } from "react"
+import { FormEvent, Fragment, useCallback, useEffect, useState } from "react"
+import { StoreUsers } from "@/components/admin/store-users"
 import { PageHeader } from "@/components/ui/page-header"
 import { useL } from "@/i18n/client"
 
@@ -33,7 +34,11 @@ type StoreItem = {
   product_count: number
   owner_emails: string | null
   created_at: string
+  withdrawn_at?: string | null
 }
+
+// (2026-12-26) 탈퇴한 입점사 — 계정이 이미 지워져 재개할 수 없음 (0017 전에는 review_note 로만 표시)
+const isWithdrawn = (s: StoreItem) => !!s.withdrawn_at || (s.status === "suspended" && s.review_note === "탈퇴 / Withdrawn")
 
 const STATUS_LABEL: Record<StoreItem["status"], { ko: string; en: string }> = {
   pending: { ko: "심사 중", en: "Under review" },
@@ -81,6 +86,7 @@ export default function AdminStoresPage() {
   const [error, setError] = useState("")
   const [msg, setMsg] = useState("")
   const [busy, setBusy] = useState(false)
+  const [openUsers, setOpenUsers] = useState<string | null>(null)
   const [form, setForm] = useState({ slug: "", name: "", ownerEmail: "", ownerPassword: "" })
   const applications = (stores ?? []).filter((s) => s.review_status === "pending")
 
@@ -141,6 +147,16 @@ export default function AdminStoresPage() {
     } else if (!window.confirm(L(`"${s.name}" 입점을 승인할까요? 바로 로그인·상품 등록이 가능해집니다.`, `Approve "${s.name}"? They can sign in and add products right away.`))) return
     try {
       await call(`/api/admin/stores/${s.id}/review`, "POST", { decision, note })
+      await load()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  async function erase(s: StoreItem) {
+    if (!window.confirm(L(`거절된 "${s.name}" 신청의 정보와 계정을 모두 지울까요? 되돌릴 수 없습니다.`, `Erase the rejected application "${s.name}" and its account? This can't be undone.`))) return
+    try {
+      await call(`/api/admin/stores/${s.id}`, "DELETE")
       await load()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -240,7 +256,8 @@ export default function AdminStoresPage() {
               </tr>
             )}
             {stores?.filter((s) => s.review_status !== "pending").map((s) => (
-              <tr key={s.id} className="border-t">
+              <Fragment key={s.id}>
+              <tr className="border-t">
                 <td className="px-4 py-2 font-medium">{s.name}</td>
                 <td className="px-4 py-2 font-mono text-xs">{s.slug} · {s.country}</td>
                 <td className="px-4 py-2">
@@ -253,7 +270,7 @@ export default function AdminStoresPage() {
                           : "text-red-700"
                     }
                   >
-                    {s.review_status === "rejected" ? L("거절됨", "Rejected") : L(STATUS_LABEL[s.status].ko, STATUS_LABEL[s.status].en)}
+                    {isWithdrawn(s) ? L("탈퇴", "Withdrawn") : s.review_status === "rejected" ? L("거절됨", "Rejected") : L(STATUS_LABEL[s.status].ko, STATUS_LABEL[s.status].en)}
                   </span>
                   {s.review_status === "rejected" && s.review_note && (
                     <p className="text-xs text-muted-foreground">{s.review_note}</p>
@@ -263,7 +280,7 @@ export default function AdminStoresPage() {
                 <td className="px-4 py-2">{s.product_count}</td>
                 <td className="px-4 py-2 text-xs">{s.owner_emails ?? "-"}</td>
                 <td className="space-x-2 whitespace-nowrap px-4 py-2 text-right">
-                  {s.status !== "active" && (
+                  {s.status !== "active" && !isWithdrawn(s) && (
                     <button type="button" className="underline" onClick={() => setStatus(s, "active")}>
                       {L("승인·재개", "Approve / resume")}
                     </button>
@@ -273,14 +290,32 @@ export default function AdminStoresPage() {
                       {L("정지", "Suspend")}
                     </button>
                   )}
+                  {s.review_status === "rejected" && !isWithdrawn(s) && (
+                    <button type="button" className="text-red-700 underline" onClick={() => erase(s)}>
+                      {L("정보 지우기", "Erase")}
+                    </button>
+                  )}
                   <button type="button" className="underline" onClick={() => setDemo(s, !s.is_demo)}>
                     {s.is_demo ? L("실제 상품으로 표시", "Mark as real") : L("샘플로 표시", "Mark as sample")}
                   </button>
-                  <button type="button" className="underline" onClick={() => addUser(s)}>
-                    {L("계정 추가", "Add account")}
-                  </button>
+                  {!isWithdrawn(s) && (
+                    <>
+                      <button type="button" className="underline" onClick={() => addUser(s)}>
+                        {L("계정 추가", "Add account")}
+                      </button>
+                      <button type="button" className="underline" onClick={() => setOpenUsers(openUsers === s.id ? null : s.id)}>
+                        {L("계정 관리", "Manage accounts")}
+                      </button>
+                    </>
+                  )}
                 </td>
               </tr>
+              {openUsers === s.id && (
+                <tr className="bg-neutral-50">
+                  <td colSpan={6} className="px-4 py-3"><StoreUsers storeId={s.id} /></td>
+                </tr>
+              )}
+              </Fragment>
             ))}
           </tbody>
         </table>

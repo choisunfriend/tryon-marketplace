@@ -4,6 +4,7 @@ import {
   adminCookie,
   createAdminSession,
   isSameOriginWrite,
+  passwordTag,
   safeEqual,
   verifyPassword,
   type AdminSession,
@@ -99,7 +100,7 @@ async function handlePOST(request: Request) {
       fails.set(ip, { n: cur.n + 1, at: cur.at })
       await new Promise((r) => setTimeout(r, 400)) // 느리게 응답
     }
-    return NextResponse.json({ success: false, error: result.error }, { status: result.status })
+    return NextResponse.json({ success: false, error: result.error, ...(result.code ? { code: result.code } : {}) }, { status: result.status })
   }
 
   fails.delete(ip)
@@ -115,7 +116,7 @@ async function handlePOST(request: Request) {
 
 type LoginResult =
   | { ok: true; who: Omit<AdminSession, "exp"> }
-  | { ok: false; status: number; error: string }
+  | { ok: false; status: number; error: string; code?: "rejected" }
 
 const BAD_LOGIN: LoginResult = { ok: false, status: 401, error: bi("이메일 또는 비밀번호가 올바르지 않습니다", "Incorrect email or password") }
 
@@ -144,7 +145,7 @@ async function loginWithAccount(email: string, password: string): Promise<LoginR
 
   if (user.role === "platform") {
     await touchLogin(db, user.id)
-    return { ok: true, who: { uid: user.id, role: "platform", sid: null, slug: null } }
+    return { ok: true, who: { uid: user.id, role: "platform", sid: null, slug: null, v: await passwordTag(user.password_hash) } }
   }
   const store = user.store_id ? await getStore(db, user.store_id) : null
   if (!store) return BAD_LOGIN
@@ -152,6 +153,8 @@ async function loginWithAccount(email: string, password: string): Promise<LoginR
     return {
       ok: false,
       status: 403,
+      // (2026-12-26) 대표면 로그인 화면이 「신청 정보 지우기」를 보여 줌
+      ...(user.role === "owner" ? { code: "rejected" as const } : {}),
       error: bi(`입점 신청이 승인되지 않았습니다${store.review_note ? ` — ${store.review_note}` : ""}`, `Your store application was not approved${store.review_note ? ` — ${store.review_note}` : ""}`),
     }
   }
@@ -163,7 +166,7 @@ async function loginWithAccount(email: string, password: string): Promise<LoginR
     }
   }
   await touchLogin(db, user.id)
-  return { ok: true, who: { uid: user.id, role: user.role, sid: store.id, slug: store.slug } }
+  return { ok: true, who: { uid: user.id, role: user.role, sid: store.id, slug: store.slug, v: await passwordTag(user.password_hash) } }
 }
 
 export const POST = withLang(handlePOST)

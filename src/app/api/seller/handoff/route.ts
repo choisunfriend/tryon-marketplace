@@ -16,7 +16,7 @@ import { NextResponse } from "next/server"
 import { withLang } from "@/i18n/api"
 import { bi } from "@/i18n/l"
 import { getProductsDb } from "@/lib/products-db"
-import { ADMIN_SESSION_SECONDS, adminCookie, createAdminSession, getAdminSession, verifyAdminSession } from "@/lib/security"
+import { ADMIN_SESSION_SECONDS, adminCookie, createAdminSession, getAdminSession, passwordTag, sessionMatchesPassword, verifyAdminSession } from "@/lib/security"
 
 const noStore = { "Cache-Control": "no-store" }
 const TTL_SECONDS = 120
@@ -46,15 +46,18 @@ async function handlePOST(request: Request) {
   if (!session || !session.app) return fail(bi("판매자 앱 로그인이 필요합니다", "Partner app sign-in required"), 401)
   const db = await getProductsDb()
   if (!db) return fail(bi("서버 설정 오류(DB)", "Server configuration error (DB)"), 503)
+  let v: string | undefined
   if (session.uid !== "env") {
-    const u = await db.prepare(`SELECT disabled FROM store_users WHERE id = ?`).bind(session.uid).first<{ disabled: number }>()
+    const u = await db.prepare(`SELECT disabled, password_hash FROM store_users WHERE id = ?`).bind(session.uid).first<{ disabled: number; password_hash: string }>()
     if (!u || u.disabled) return fail(bi("계정이 없거나 사용 중지되었습니다", "The account doesn't exist or is disabled"), 401)
+    if (!(await sessionMatchesPassword(session, u.password_hash))) return fail(bi("비밀번호가 바뀌었습니다. 다시 로그인해 주세요", "The password was changed. Please sign in again"), 401)
+    v = await passwordTag(u.password_hash)
   }
   let next = "/admin"
   try { next = safeNext(((await request.json()) as { next?: unknown }).next) } catch { /* 기본 /admin */ }
 
   // 웹용(쿠키) 세션 — 앱 세션과 서로 바꿔 쓸 수 없게 app 표시 없이 새로 만듦
-  const web = await createAdminSession({ uid: session.uid, role: session.role, sid: session.sid, slug: session.slug })
+  const web = await createAdminSession({ uid: session.uid, role: session.role, sid: session.sid, slug: session.slug, v })
   if (!web) return fail(bi("서버 설정 오류(세션)", "Server configuration error (session)"), 503)
 
   await ensureTable(db)
