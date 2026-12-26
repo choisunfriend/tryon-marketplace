@@ -69,6 +69,7 @@ async function handlePOST(request: Request) {
         {
           success: false,
           code: "rejected",
+          reason: store.review_note,
           error: bi(`입점 신청이 승인되지 않았습니다${why}. 웹 판매자 로그인 화면에서 신청 정보를 지우고 다시 신청할 수 있어요`, `Your store application was not approved${why}. You can erase it on the web partner sign-in page and apply again`),
         },
         { status: 403, headers: noStore }

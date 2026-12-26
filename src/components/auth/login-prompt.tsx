@@ -148,7 +148,7 @@ export function LoginPrompt() {
               {L("점주 로그인", "Partner sign-in")}
             </Button>
             {error && error !== "cancelled" && (
-              <p className="text-sm text-destructive">{L("로그인하지 못했어요. 다시 시도해 주세요.", "Couldn't sign in. Please try again.")}</p>
+              <p className="text-sm text-destructive">{/\s/.test(error) ? error : L("로그인하지 못했어요. 다시 시도해 주세요.", "Couldn't sign in. Please try again.")}</p>
             )}
             <p className="pt-1 text-center text-xs text-muted-foreground">
               {L("아직 점주 계정이 없으신가요?", "No partner account yet?")}{" "}
