@@ -6,6 +6,8 @@
 //   requireLogin(() => openBooking())   // 로그인돼 있으면 바로, 아니면 로그인 창 → 로그인 끝나면 이어서
 // 앱 안: Apple(iOS 앱이 직접 · 안드로이드 앱은 브라우저 창) + 구글·카카오
 // 앱 밖(브라우저): Apple·구글·카카오 팝업 로그인 (2026-11-30 Apple 웹 추가 — 서버에 APPLE_SERVICES_ID 필요)
+// (2026-12-26) 파트너(점주) 앱 안: 간편로그인·회원가입 없음 — 「점주 로그인」과 「입점 신청」만
+//   점주로 로그인하면 앱이 쇼핑용 토큰을 넘겨줘서(gyeol-auth) 맵·쇼핑몰도 같이 로그인됨
 // ============================================================================
 
 import { useEffect, useState } from "react"
@@ -15,7 +17,8 @@ import { create } from "zustand"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { useL } from "@/i18n/use-l"
-import { inNativeApp, listenForAppHello } from "@/lib/app-bridge"
+import { inNativeApp, inPartnerApp, listenForAppHello } from "@/lib/app-bridge"
+import { PartnerLink, SELLER_APPLY_PATH } from "@/components/partner/partner-links"
 import { useCustomer, wireCustomerBridge } from "@/store/customer"
 import { CONSENT_ITEMS, type ConsentId, savePendingConsent, takePendingConsent } from "@/lib/consent"
 import { POLICIES } from "@/lib/policy-text"
@@ -126,6 +129,38 @@ export function LoginPrompt() {
 
   const native = typeof window !== "undefined" && inNativeApp()
   const showApple = native || prov.appleWeb
+
+  // (2026-12-26) 파트너 앱 — 간편로그인 대신 점주 로그인만
+  //   앱은 gyeol-login 을 받으면 점주 로그인 화면을 열고, 끝나면 gyeol-auth 로 토큰을 돌려줌 (provider 값은 쓰지 않음)
+  //   점주 로그인 화면을 그냥 닫으면 앱이 답을 안 줄 수 있어 버튼은 잠그지 않음 (다시 누를 수 있게)
+  if (typeof window !== "undefined" && inPartnerApp()) {
+    return (
+      <Dialog open={open} onOpenChange={(o) => { if (!o) closeAll() }}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>{L("점주 로그인", "Partner sign-in")}</DialogTitle>
+            <DialogDescription>
+              {L("점주 계정으로 로그인하면 지도와 쇼핑몰도 함께 이용할 수 있어요.", "Sign in with your partner account to use the map and shop too.")}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <Button className="h-11 w-full" onClick={() => login("apple", "login")}>
+              {L("점주 로그인", "Partner sign-in")}
+            </Button>
+            {error && error !== "cancelled" && (
+              <p className="text-sm text-destructive">{L("로그인하지 못했어요. 다시 시도해 주세요.", "Couldn't sign in. Please try again.")}</p>
+            )}
+            <p className="pt-1 text-center text-xs text-muted-foreground">
+              {L("아직 점주 계정이 없으신가요?", "No partner account yet?")}{" "}
+              <PartnerLink href={SELLER_APPLY_PATH} className="font-medium text-foreground underline">
+                {L("입점 신청", "Become a partner")}
+              </PartnerLink>
+            </p>
+          </div>
+        </DialogContent>
+      </Dialog>
+    )
+  }
 
   return (
     <>
